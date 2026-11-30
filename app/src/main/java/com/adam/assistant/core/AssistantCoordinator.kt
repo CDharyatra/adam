@@ -1,10 +1,20 @@
 package com.adam.assistant.core
 
+import android.util.Log
 import com.adam.assistant.executor.ActionPort
 import com.adam.assistant.executor.ActionResult
 import com.adam.assistant.executor.MockActionPort
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.UUID
 
 enum class DialogState {
@@ -36,7 +46,9 @@ class AssistantCoordinator(
     private val routeTimeoutMs: Long = 10_000L,
     private val executionTimeoutMs: Long = 20_000L,
     private val planIdFactory: () -> String = { UUID.randomUUID().toString() },
-    private val phoneRegion: String? = null
+    private val phoneRegion: String? = null,
+    private val wallClockMs: () -> Long = { System.currentTimeMillis() },
+    private val zoneId: ZoneId = ZoneId.systemDefault()
 ) {
 
     private sealed interface Session {
@@ -66,6 +78,7 @@ class AssistantCoordinator(
             val revision: Int,
             val source: MatchSource,
             val entries: List<ContactCandidate>,
+            val suggestion: ContactCandidate? = null,
             override val mode: CommandMode,
             override val expiresAtMs: Long
         ) : Session
@@ -91,7 +104,8 @@ class AssistantCoordinator(
         data class AskContact(
             val command: AssistantCommand,
             val entries: List<ContactCandidate>,
-            val prompt: String
+            val prompt: String,
+            val suggestion: ContactCandidate? = null
         ) : RecipientOutcome
 
         data class AskNumber(
@@ -110,16 +124,70 @@ class AssistantCoordinator(
         data object NotApplicable : RecipientOutcome
     }
 
-    private var session: Session? = null
+    @Volatile private var session: Session? = null
+    @Volatile private var generation = 0L
+    @Volatile private var runningGeneration = 0L
+    @Volatile private var activeSubmission: Job? = null
+    private val submissionMutex = Mutex()
 
     suspend fun submitText(
         text: String,
         source: InputSource,
         mode: CommandMode
-    ): CoordinatorReply = process(text, mode).copy(
-        inputSource = source,
-        dialog = currentDialog()
-    )
+    ): CoordinatorReply {
+        // A child operation lets Cancel stop this submission without killing
+        // the caller's lifecycle scope. New input supersedes the old owner.
+        val operation = Job(currentCoroutineContext()[Job])
+        val ticket = synchronized(this) {
+            generation += 1
+            val previous = activeSubmission
+            activeSubmission = operation
+            previous to generation
+        }
+        ticket.first?.cancel()
+        val id = ticket.second
+        // Task 7: generation-tagged transitions make cancellation observable in
+        // logcat without a debugger (greppable "Adam GEN").
+        Log.i("Adam", "GEN submit id=$id superseded=${ticket.first != null} mode=$mode")
+        try {
+            return withContext(operation) {
+                submissionMutex.withLock {
+                    runningGeneration = id
+                    ensureCurrent()
+                    val reply = process(text, mode)
+                    ensureCurrent()
+                    reply.copy(inputSource = source, dialog = currentDialog())
+                }
+            }
+        } catch (e: CancellationException) {
+            if (generation == id) {
+                Log.i("Adam", "GEN rethrow id=$id (real cancellation, not supersede)")
+                throw e
+            }
+            Log.i("Adam", "GEN cancelled id=$id current=$generation running=$runningGeneration")
+            return CoordinatorReply(
+                speech = "Okay, cancelled.",
+                result = ActionResult.Cancelled,
+                inputSource = source,
+                dialog = DialogState.NONE
+            )
+        } finally {
+            synchronized(this) {
+                if (activeSubmission === operation) activeSubmission = null
+            }
+            operation.cancel()
+        }
+    }
+
+    private suspend fun ensureCurrent() {
+        currentCoroutineContext().ensureActive()
+        if (generation != runningGeneration) {
+            // Task 7 item 6: a late final/partial from an old generation must be
+            // rejected here before it can reach the parser or executor.
+            Log.i("Adam", "GEN late-result-rejected running=$runningGeneration current=$generation")
+            throw CancellationException("Submission superseded")
+        }
+    }
 
     private fun currentDialog(): DialogState = when (session) {
         is Session.Confirm -> DialogState.CONFIRM
@@ -159,7 +227,13 @@ class AssistantCoordinator(
     }
 
     fun cancel() {
-        session = null
+        val active = synchronized(this) {
+            generation += 1
+            session = null
+            activeSubmission.also { activeSubmission = null }
+        }
+        Log.i("Adam", "GEN explicit-cancel new=$generation hadActive=${active != null}")
+        active?.cancel()
     }
 
     fun pendingContactCandidates(): List<ContactCandidate> {
@@ -180,12 +254,12 @@ class AssistantCoordinator(
         } catch (_: Throwable) {
             null
         } ?: return CoordinatorReply("I couldn't understand that. Please try again.")
+        ensureCurrent()
 
         val planId = planIdFactory()
-        val command = canonicalize(routed.command)
         return advance(
             text = text,
-            command = command,
+            command = routed.command,
             recipient = null,
             source = routed.source,
             confidence = routed.confidence,
@@ -287,6 +361,26 @@ class AssistantCoordinator(
                     params = active.command.params + ("phone" to normalized)
                 )
             }
+            "start" -> {
+                val eventWhen = DateTimeParser.parse(
+                    value,
+                    ZonedDateTime.ofInstant(
+                        Instant.ofEpochMilli(wallClockMs()),
+                        zoneId
+                    )
+                )
+                if (eventWhen.startMillis == null) {
+                    session = active.copy(expiresAtMs = expiry())
+                    return CoordinatorReply(
+                        "Please give a date and time, for example \"tomorrow at 1pm\".",
+                        awaitingInput = true
+                    )
+                }
+                val params = active.command.params.toMutableMap()
+                params["start"] = eventWhen.startMillis.toString()
+                eventWhen.endMillis?.let { params["end"] = it.toString() }
+                active.command.copy(params = params)
+            }
             else -> active.command.copy(
                 params = active.command.params + (active.field to value)
             )
@@ -311,6 +405,9 @@ class AssistantCoordinator(
         session = null
         if (isCancel(normalizeAnswer(text))) {
             return CoordinatorReply("Okay, cancelled.")
+        }
+        active.suggestion?.let { suggested ->
+            if (isYes(text)) return resolveCandidate(active, suggested, text)
         }
 
         if (PhoneNumber.isPlausible(text)) {
@@ -369,13 +466,20 @@ class AssistantCoordinator(
 
         return when (val match = contacts.match(active.entries, text)) {
             is ContactMatch.Resolved -> resolveCandidate(active, match.candidate, text)
-            is ContactMatch.Ambiguous -> askContact(
-                active.command,
-                match.candidates,
-                "I found ${match.candidates.size} matching contacts. " +
-                    "Which one? Say the full name or number.",
-                active
-            )
+            is ContactMatch.Ambiguous -> {
+                val names = match.candidates.joinToString(" or ") { it.name }
+                askContact(
+                    active.command,
+                    match.candidates,
+                    if (match.candidates.size == 1) {
+                        "I couldn't find $text. Did you mean $names?"
+                    } else {
+                        "Which contact did you mean: $names?"
+                    },
+                    active,
+                    suggestion = match.candidates.singleOrNull()
+                )
+            }
             ContactMatch.NotFound -> askContact(
                 active.command,
                 active.entries,
@@ -428,10 +532,34 @@ class AssistantCoordinator(
         mode: CommandMode,
         allowDialogs: Boolean
     ): CoordinatorReply {
+        ensureCurrent()
         var cmd = command
         var resolved = recipient
+
+        appAmbiguity(cmd)?.let { ambiguous ->
+            val prompt = "Which app did you mean: " +
+                ambiguous.apps.joinToString(" or ") { it.name } + "?"
+            if (!allowDialogs) return CoordinatorReply(prompt)
+            session = Session.Slot(
+                command = cmd,
+                planId = planId,
+                revision = revision,
+                source = source,
+                recipient = resolved,
+                field = ambiguous.field,
+                mode = mode,
+                expiresAtMs = expiry()
+            )
+            return CoordinatorReply(prompt, awaitingInput = true)
+        }
+        if (source != MatchSource.NATIVE && source != MatchSource.MEDIAPIPE) {
+            cmd = canonicalize(cmd)
+        }
+
         if (allowDialogs && resolved == null) {
-            when (val outcome = resolveRecipient(cmd)) {
+            val outcome = resolveRecipient(cmd)
+            ensureCurrent()
+            when (outcome) {
                 is RecipientOutcome.Resolved -> {
                     cmd = outcome.command
                     resolved = outcome.recipient
@@ -443,6 +571,7 @@ class AssistantCoordinator(
                         revision = revision,
                         source = source,
                         entries = outcome.entries,
+                        suggestion = outcome.suggestion,
                         mode = mode,
                         expiresAtMs = expiry()
                     )
@@ -497,6 +626,7 @@ class AssistantCoordinator(
             source = source,
             recipient = resolved
         )
+        ensureCurrent()
         val decision = policy.validate(candidate, mode, planId, revision)
         return applyDecision(decision, candidate, planId, revision, mode)
     }
@@ -538,6 +668,7 @@ class AssistantCoordinator(
     }
 
     private suspend fun continueToExecution(plan: ValidatedPlan): CoordinatorReply {
+        ensureCurrent()
         if (plan.mode != CommandMode.PARSE_ONLY &&
             policy.requiresConfirmation(plan.command.action)
         ) {
@@ -552,6 +683,7 @@ class AssistantCoordinator(
     }
 
     private suspend fun execute(plan: ValidatedPlan): CoordinatorReply {
+        ensureCurrent()
         if (plan.mode == CommandMode.PARSE_ONLY) {
             return CoordinatorReply(parsedSpeech(plan.command), plan = plan)
         }
@@ -563,6 +695,7 @@ class AssistantCoordinator(
             )
         }
         val port = if (plan.mode == CommandMode.DRY_RUN) previewExecutor else executor
+        ensureCurrent()
         val result = try {
             withTimeoutOrNull(executionTimeoutMs) { port.execute(plan) }
                 ?: ActionResult.TimedOut
@@ -571,6 +704,7 @@ class AssistantCoordinator(
         } catch (t: Throwable) {
             ActionResult.Failed(t.message ?: t.javaClass.simpleName)
         }
+        ensureCurrent()
         return CoordinatorReply(speechFor(plan, result), plan = plan, result = result)
     }
 
@@ -638,12 +772,19 @@ class AssistantCoordinator(
         return when (val match = contacts.match(entries, target)) {
             is ContactMatch.Resolved ->
                 candidateOutcome(command, match.candidate)
-            is ContactMatch.Ambiguous -> RecipientOutcome.AskContact(
-                command,
-                match.candidates,
-                "I found ${match.candidates.size} contacts matching \"$target\". " +
-                    "Which one? Say the full name or number."
-            )
+            is ContactMatch.Ambiguous -> {
+                val names = match.candidates.joinToString(" or ") { it.name }
+                RecipientOutcome.AskContact(
+                    command = command,
+                    entries = match.candidates,
+                    prompt = if (match.candidates.size == 1) {
+                        "I couldn't find $target. Did you mean $names?"
+                    } else {
+                        "Which contact did you mean: $names?"
+                    },
+                    suggestion = match.candidates.singleOrNull()
+                )
+            }
             ContactMatch.NotFound -> RecipientOutcome.AskContact(
                 command,
                 entries,
@@ -687,7 +828,7 @@ class AssistantCoordinator(
                 number = PhoneNumber.normalize(number.number, phoneRegion)
                     ?: number.number
             )
-        }
+        }.distinctBy { it.number.trim() }
 
     private fun attach(
         command: AssistantCommand,
@@ -767,7 +908,8 @@ class AssistantCoordinator(
         command: AssistantCommand,
         entries: List<ContactCandidate>,
         prompt: String,
-        active: Session.Contact
+        active: Session.Contact,
+        suggestion: ContactCandidate? = null
     ): CoordinatorReply {
         session = Session.Contact(
             command = command,
@@ -775,6 +917,7 @@ class AssistantCoordinator(
             revision = active.revision + 1,
             source = active.source,
             entries = entries,
+            suggestion = suggestion,
             mode = active.mode,
             expiresAtMs = expiry()
         )
@@ -824,6 +967,24 @@ class AssistantCoordinator(
         }
     }
 
+    private data class AppAmbiguity(
+        val field: String,
+        val apps: List<AppTarget>
+    )
+
+    private fun appAmbiguity(command: AssistantCommand): AppAmbiguity? {
+        val field = when (command.action) {
+            AssistantCommand.Action.OPEN_APP -> "target"
+            AssistantCommand.Action.PLAY_MUSIC,
+            AssistantCommand.Action.SEND_MESSAGE,
+            AssistantCommand.Action.SEND_EMAIL -> "app"
+            else -> return null
+        }
+        val name = if (field == "target") command.target else command.params[field]
+        val apps = name?.let { appRegistry.candidates(it) }.orEmpty()
+        return apps.takeIf { it.size > 1 }?.let { AppAmbiguity(field, it) }
+    }
+
     private fun canonicalize(command: AssistantCommand): AssistantCommand =
         when (command.action) {
             AssistantCommand.Action.OPEN_APP -> {
@@ -857,7 +1018,9 @@ class AssistantCoordinator(
     private fun questionFor(active: Session): String = when (active) {
         is Session.Confirm -> policy.confirmationPreview(active.plan)
         is Session.Slot -> policy.questionFor(active.field)
-        is Session.Contact -> "Who should I contact? Say the name or number."
+        is Session.Contact -> active.suggestion?.let {
+        "Did you mean ${it.name}?"
+    } ?: "Who should I contact? Say the name or number."
         is Session.Number -> numberPrompt(active.candidate.name, active.numbers)
     }
 
@@ -876,10 +1039,19 @@ class AssistantCoordinator(
     private fun speechFor(plan: ValidatedPlan, result: ActionResult): String {
         val base = when (result) {
             is ActionResult.DraftOpened -> when (plan.command.action) {
-                AssistantCommand.Action.SEND_MESSAGE ->
-                    "I opened ${result.app} with a draft for " +
-                        "${result.recipient ?: "your contact"}. " +
-                        "Review it and press send yourself."
+                AssistantCommand.Action.SEND_MESSAGE -> {
+                    val who = result.recipient ?: "your contact"
+                    if (result.app.contains("WhatsApp", ignoreCase = true)) {
+                        // WhatsApp deep links have no way to confirm a chat
+                        // actually opened, so never assert a draft exists.
+                        "I opened ${result.app} for $who. If a chat opened, " +
+                            "your draft is prefilled; nothing is sent until " +
+                            "you press send yourself."
+                    } else {
+                        "I opened ${result.app} with a draft for $who. " +
+                            "Review it and press send yourself."
+                    }
+                }
                 AssistantCommand.Action.MAKE_CALL ->
                     "I opened ${result.app} for ${result.recipient ?: "the number"}. " +
                         "Press call to continue."
@@ -896,7 +1068,7 @@ class AssistantCoordinator(
             is ActionResult.Failed -> "I couldn't do that: ${result.reason}"
             is ActionResult.OutcomeUnknown -> result.detail
                 ?: "I sent the request, but I can't confirm it completed."
-            ActionResult.TimedOut -> "That took too long, so I stopped."
+            ActionResult.TimedOut -> "That took too long; the outcome is unknown."
             ActionResult.Cancelled -> "Okay, cancelled."
         }
         return if (plan.mode == CommandMode.DRY_RUN) "Dry run: $base" else base

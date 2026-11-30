@@ -91,8 +91,6 @@ object ConsentRules {
 
     private val confirmedActions = setOf(
         AssistantCommand.Action.SEND_MESSAGE,
-        AssistantCommand.Action.MAKE_CALL,
-        AssistantCommand.Action.SEND_EMAIL,
         AssistantCommand.Action.CLICK,
         AssistantCommand.Action.TYPE,
         AssistantCommand.Action.LONG_CLICK

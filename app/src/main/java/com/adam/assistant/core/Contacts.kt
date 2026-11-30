@@ -11,7 +11,13 @@ object Contacts {
     private val marks = Regex("\\p{M}+")
     private val separators = Regex("[^\\p{L}\\p{N}]+")
 
-    fun load(context: Context, max: Int = 200): List<ContactCandidate> {
+    /**
+     * [max] is a last-resort memory guard, not a working limit. Rows arrive
+     * sorted by display name, so a small cap would silently drop every contact
+     * past the first alphabetically (a real 568-contact book pushed "Nemo" out
+     * at 200). Keep it well above any plausible personal address book.
+     */
+    fun load(context: Context, max: Int = 5_000): List<ContactCandidate> {
         val grouped = LinkedHashMap<String, MutableContact>()
         try {
             val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
@@ -99,16 +105,17 @@ object Contacts {
         if (exact.size > 1) return ContactMatch.Ambiguous(exact)
 
         val top = scored.first()
-        if (top.second < 0.62) return ContactMatch.NotFound
+        // Low-but-real similarity becomes a question, not an action. This is
+        // deliberately more permissive than an auto-match threshold because
+        // the user still has to confirm the suggested name.
+        if (top.second < 0.5) return ContactMatch.NotFound
         val close = scored
             .takeWhile { top.second - it.second <= 0.08 }
             .take(5)
             .map { it.first }
-        return if (close.size == 1) {
-            ContactMatch.Resolved(close.first())
-        } else {
-            ContactMatch.Ambiguous(close)
-        }
+        // Fuzzy similarity is a suggestion, never an implicit recipient.
+        // This matters especially now that a confirmed call can start directly.
+        return ContactMatch.Ambiguous(close)
     }
 
     fun byNumber(

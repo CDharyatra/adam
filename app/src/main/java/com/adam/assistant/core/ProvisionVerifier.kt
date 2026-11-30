@@ -13,7 +13,13 @@ data class ModelArtifact(
     val name: String,
     val sha256: String? = null,
     val bytes: Long? = null,
-    val minBytes: Long = 1L
+    val minBytes: Long = 1L,
+    /**
+     * Auxiliary file (e.g. Silero VAD) that improves the runtime but is not
+     * required for the model to load. A missing optional artifact is skipped;
+     * one that exists is still checked like every other artifact.
+     */
+    val optional: Boolean = false
 )
 
 sealed interface ArtifactCheck {

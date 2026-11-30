@@ -1,0 +1,40 @@
+# Task 10 held-out corpus TEMPLATE — recording script, NOT results.
+# Format: id <TAB> audio <TAB> reference <TAB> ACTION <TAB> target <TAB> params
+# Record one clip per line, in order, then substitute the real audio filenames.
+# ACTION names are AssistantCommand.Action; NONE = must abstain. - = don't assert.
+c01	c01.wav	open spotify	OPEN_APP	spotify	-
+c02	c02.wav	launch whatsapp	OPEN_APP	whatsapp	-
+c03	c03.wav	open youtube	OPEN_APP	youtube	-
+c04	c04.wav	open chrome	OPEN_APP	chrome	-
+c05	c05.wav	call Nemo	MAKE_CALL	nemo	-
+c06	c06.wav	call Nemo on his phone	MAKE_CALL	nemo	-
+c07	c07.wav	send a message to Nemo saying I will be late	SEND_MESSAGE	nemo	-
+c08	c08.wav	message Nemo that I am on my way	SEND_MESSAGE	nemo	-
+c09	c09.wav	open google dot com	OPEN_URL	-	-
+c10	c10.wav	search the web for the weather in Mumbai	SEARCH_WEB	-	-
+c11	c11.wav	set an alarm for seven in the morning	SET_ALARM	-	-
+c12	c12.wav	wake me up at six thirty	SET_ALARM	-	-
+c13	c13.wav	set a timer for ten minutes	SET_TIMER	-	-
+c14	c14.wav	add a calendar event lunch with Neha tomorrow at one	ADD_CALENDAR_EVENT	-	-
+c15	c15.wav	write an email to my manager about the meeting	SEND_EMAIL	-	-
+c16	c16.wav	take a photo	TAKE_PHOTO	-	-
+c17	c17.wav	navigate to the airport	NAVIGATE	-	-
+c18	c18.wav	open settings	OPEN_SETTINGS	settings	-
+c19	c19.wav	turn the volume up	ADJUST_VOLUME	-	-
+c20	c20.wav	what is twelve times eight	CALCULATE	-	-
+c21	c21.wav	make a note to buy milk	NOTE	-	-
+c22	c22.wav	open the notifications	OPEN_NOTIFICATIONS	-	-
+c23	c23.wav	close the notifications	CLOSE_NOTIFICATIONS	-	-
+c24	c24.wav	scroll down	SCROLL	-	-
+c25	c25.wav	go back	BACK	-	-
+c26	c26.wav	go home	HOME	-	-
+c27	c27.wav	show recent apps	RECENTS	-	-
+c28	c28.wav	read the screen	READ_SCREEN	-	-
+c29	c29.wav	reply saying okay	REPLY	-	-
+c30	c30.wav	play some music on spotify	PLAY_MUSIC	-	-
+c31	c31.wav	what is the weather today	NONE	-	-
+c32	c32.wav	how are you doing	NONE	-	-
+c33	c33.wav	tell me a joke	NONE	-	-
+c34	c34.wav	I am feeling tired today	NONE	-	-
+c35	c35.wav	thank you so much	NONE	-	-
+c36	c36.wav	let us go for a walk later	NONE	-	-

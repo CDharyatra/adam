@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import com.adam.assistant.core.SafeLog
 import com.adam.assistant.llm.ModelDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -13,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.vosk.Model
@@ -45,6 +47,24 @@ class SttEngine(private val context: Context) {
     private val sampleRate = 16000
     private val downloader = ModelDownloader.get(context)
     private val sherpa = SherpaEngine(context)
+
+    /**
+     * Single audio owner (Task 7): only one `AudioRecord` may exist in the
+     * process at a time. Rapid Start/Stop cancels the previous capture, but a
+     * *blocking* `AudioRecord.read` only returns after its buffer fills, so the
+     * old recorder is released a few ms later in its `finally`. Without this
+     * lock a new capture could open a second recorder in that window.
+     * Acquisition waits for the previous owner to fully release instead. The
+     * lock is shared with diagnostics capture (Task 8), so the two paths can
+     * never overlap.
+     */
+    private val audioOwner get() = AudioOwner.mutex
+
+    /**
+     * Count of live `AudioRecord` instances (Task 7 evidence): logcat must never
+     * show more than one open recorder at a time across rapid Start/Stop.
+     */
+    private val liveRecorders get() = AudioOwner.liveRecorders
 
     suspend fun init() = withContext(Dispatchers.IO) {
         val modelDir = downloader.ensureSpeechModel() ?: return@withContext
@@ -96,7 +116,7 @@ class SttEngine(private val context: Context) {
             val text = sherpa.transcribe(samples)
             android.util.Log.i(
                 "Adam",
-                "Heard (whisper): \"$text\" (${android.os.SystemClock.elapsedRealtime() - t0} ms)"
+                "Heard (whisper): ${SafeLog.text(text)} (${android.os.SystemClock.elapsedRealtime() - t0} ms)"
             )
             return text
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -120,7 +140,7 @@ class SttEngine(private val context: Context) {
             android.util.Log.e("Adam", "Accurate STT failed, falling back", e)
             ""
         }
-        android.util.Log.i("Adam", "Heard (whisper): \"$text\"")
+        android.util.Log.i("Adam", "Heard (whisper): ${SafeLog.text(text)}")
         trySend(SttResult(text, isFinal = true))
         close()
     }.flowOn(Dispatchers.IO)
@@ -129,7 +149,11 @@ class SttEngine(private val context: Context) {
      * Records until 1.2 s of silence after speech, or 15 s max.
      * Returns 16 kHz mono floats in [-1, 1]. Empty when nothing heard.
      */
-    private suspend fun recordUtterance(): FloatArray = withContext(Dispatchers.IO) {
+    private suspend fun recordUtterance(): FloatArray =
+        audioOwner.withLock { recordUtteranceLocked() }
+
+    /** Body of [recordUtterance]; the caller holds [audioOwner]. */
+    private suspend fun recordUtteranceLocked(): FloatArray = withContext(Dispatchers.IO) {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -166,6 +190,7 @@ class SttEngine(private val context: Context) {
         var lastSpeechMs = startMs
         var heardSpeech = false
         try {
+            android.util.Log.i("Adam", "REC open #${liveRecorders.incrementAndGet()} (utterance)")
             while (true) {
                 coroutineContext.ensureActive()
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -189,6 +214,10 @@ class SttEngine(private val context: Context) {
         } finally {
             try { recorder.stop() } catch (_: Exception) { }
             try { recorder.release() } catch (_: Exception) { }
+            android.util.Log.i(
+                "Adam",
+                "REC close -> ${liveRecorders.decrementAndGet()} live (utterance)"
+            )
         }
         FloatArray(out.size) { (out[it] / 32768f).coerceIn(-1f, 1f) }
     }
@@ -264,6 +293,12 @@ class SttEngine(private val context: Context) {
     private suspend fun audioLoop(
         shouldContinue: () -> Boolean,
         onChunk: (ByteArray, Int) -> Unit
+    ) = audioOwner.withLock { audioLoopLocked(shouldContinue, onChunk) }
+
+    /** Body of [audioLoop]; the caller holds [audioOwner]. */
+    private suspend fun audioLoopLocked(
+        shouldContinue: () -> Boolean,
+        onChunk: (ByteArray, Int) -> Unit
     ) {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
@@ -299,6 +334,7 @@ class SttEngine(private val context: Context) {
         val buffer = ShortArray(bufferSize)
 
         try {
+            android.util.Log.i("Adam", "REC open #${liveRecorders.incrementAndGet()} (stream)")
             var errorStreak = 0
             while (shouldContinue()) {
                 // Cancellation checkpoint: without this, timeouts can never
@@ -321,6 +357,10 @@ class SttEngine(private val context: Context) {
         } finally {
             try { recorder.stop() } catch (_: Exception) { }
             try { recorder.release() } catch (_: Exception) { }
+            android.util.Log.i(
+                "Adam",
+                "REC close -> ${liveRecorders.decrementAndGet()} live (stream)"
+            )
         }
     }
 

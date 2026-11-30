@@ -6,6 +6,7 @@ import com.adam.assistant.core.AssistantCommand.Action
 import com.adam.assistant.core.IntentMatch
 import com.adam.assistant.core.MatchSource
 import com.adam.assistant.core.MemoryStore
+import com.adam.assistant.core.SafeLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -259,7 +260,7 @@ class LlmEngine(private val context: Context) {
             }
             if (learned != null) {
                 MemoryStore.addLearned(context, learned)
-                android.util.Log.i("Adam", "Engine: learned-new ${learned.keywords}")
+                android.util.Log.i("Adam", "Engine: learned-new ${SafeLog.count(learned.keywords.size)} keywords")
             }
         }
         android.util.Log.i("Adam", "Engine: novel (no executable match)")

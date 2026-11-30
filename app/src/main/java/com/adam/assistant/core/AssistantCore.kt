@@ -47,6 +47,7 @@ object AssistantCore {
                 phoneRegion = region
             ),
             contacts = AndroidContactDirectory(context),
+            appRegistry = AndroidAppRegistry(context),
             previewExecutor = MockActionPort(),
             phoneRegion = region
         )

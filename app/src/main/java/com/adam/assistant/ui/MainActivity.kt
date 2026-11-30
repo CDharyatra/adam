@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
@@ -23,7 +24,10 @@ import com.adam.assistant.core.InputSource
 import com.adam.assistant.core.ModelSetupChecker
 import com.adam.assistant.core.Preferences
 import com.adam.assistant.databinding.ActivityMainBinding
+import com.adam.assistant.databinding.DialogImportModelBinding
 import com.adam.assistant.executor.ActionResult
+import com.adam.assistant.llm.ImportFile
+import com.adam.assistant.llm.ImportFormat
 import com.adam.assistant.llm.ModelDownloader
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.delay
@@ -43,6 +47,9 @@ class MainActivity : AppCompatActivity() {
     // resume after a grant without asking twice.
     private var pendingStartAfterMic = false
     private var pendingListenAfterMic = false
+
+    // Which manifest entry the SAF picker is currently collecting for.
+    private var pendingImportFormat: ImportFormat? = null
 
     private val micPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -79,6 +86,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val callPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        refreshCapabilities()
+        toast(if (granted) "Calls ready." else "Call permission not allowed.")
+    }
+
+    private val calendarPermission = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        refreshCapabilities()
+        val allGranted = result.values.all { it }
+        toast(
+            if (allGranted) "Calendar ready."
+            else "Calendar permission not allowed."
+        )
+    }
+
+    // SAF gives a content URI, never a path. The format is chosen explicitly
+    // first so a .zip can never be mistaken for the keyword-spotter archive.
+    private val importSingle = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val format = pendingImportFormat
+        pendingImportFormat = null
+        if (uri != null && format != null) {
+            startImport(format, listOf(uri))
+        }
+    }
+
+    private val importMultiple = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val format = pendingImportFormat
+        pendingImportFormat = null
+        if (format != null && uris.isNotEmpty()) {
+            startImport(format, uris)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -86,10 +133,16 @@ class MainActivity : AppCompatActivity() {
 
         b.btnStartStop.setOnClickListener { toggleAssistant() }
         b.btnListenOnce.setOnClickListener { listenOnce() }
+        b.btnDiagnostics.setOnClickListener {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        }
+        b.btnImportModel.setOnClickListener { showImportDialog() }
         b.btnAccessibility.setOnClickListener { requestAccessibility() }
         b.btnHowToEnable.setOnClickListener { showHowToEnableDialog() }
         b.btnMicPermission.setOnClickListener { requestMicrophoneForCapability() }
         b.btnContacts.setOnClickListener { requestContacts() }
+        b.btnCallPermission.setOnClickListener { requestCalls() }
+        b.btnCalendarPermission.setOnClickListener { requestCalendar() }
         b.btnRunTyped.setOnClickListener { runTypedCommand() }
         b.btnCancelCommand.setOnClickListener { cancelCurrentCommand() }
         b.btnStopSpeaking.setOnClickListener { stopSpeaking() }
@@ -382,6 +435,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun requestCalls() {
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            toast("Calls already allowed.")
+            return
+        }
+        if (shouldShowRequestPermissionRationale(Manifest.permission.CALL_PHONE)) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Allow Adam to place calls?")
+                .setMessage(
+                    "A call command will start the call immediately. Android " +
+                        "still shows its own call UI, and you can hang up there."
+                )
+                .setPositiveButton("Allow") { _, _ ->
+                    callPermission.launch(Manifest.permission.CALL_PHONE)
+                }
+                .setNegativeButton("Not now", null)
+                .show()
+        } else {
+            callPermission.launch(Manifest.permission.CALL_PHONE)
+        }
+    }
+
+    private fun requestCalendar() {
+        val needed = arrayOf(
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.WRITE_CALENDAR
+        )
+        if (needed.all {
+                checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+            }
+        ) {
+            toast("Calendar already allowed.")
+            return
+        }
+        calendarPermission.launch(needed)
+    }
+
     private fun requestAccessibility() {
         if (isAccessibilityEnabled()) {
             toast("Accessibility Service is already enabled.")
@@ -502,13 +594,18 @@ class MainActivity : AppCompatActivity() {
                 ModelDownloader.Kind.ASR -> ModelDownloader.sherpaSourceUrl
                 ModelDownloader.Kind.LLM -> ModelDownloader.LLM_TASK_URL
             }
-            b.tvDownloadSource.text = "Source: $sourceUrl"
+            b.tvDownloadSource.text = if (p.state == ModelDownloader.State.IMPORTING) {
+                "Source: local file (no network)"
+            } else {
+                "Source: $sourceUrl"
+            }
             when (p.state) {
                 ModelDownloader.State.IDLE -> {
                     b.downloadPanel.visibility = android.view.View.GONE
                     downloadingActive = false
                 }
                 ModelDownloader.State.LISTING,
+                ModelDownloader.State.IMPORTING,
                 ModelDownloader.State.DOWNLOADING,
                 ModelDownloader.State.VERIFYING,
                 ModelDownloader.State.EXTRACTING -> {
@@ -523,12 +620,15 @@ class MainActivity : AppCompatActivity() {
                     val totalMb = (p.totalBytes / 1_048_576).coerceAtLeast(1L)
                     b.tvDownloadTitle.text = when (p.state) {
                         ModelDownloader.State.LISTING    -> "Listing $label files…"
+                        ModelDownloader.State.IMPORTING -> "Importing $label ($pct%)"
                         ModelDownloader.State.DOWNLOADING -> "Downloading $label ($pct%)"
                         ModelDownloader.State.EXTRACTING -> "Extracting $label…"
                         ModelDownloader.State.VERIFYING  -> "Verifying $label…"
                         else -> "Preparing $label…"
                     }
                     b.tvDownloadDetail.text = when {
+                        p.state == ModelDownloader.State.IMPORTING ->
+                            "$mb / $totalMb MB  ·  ${p.currentFile}"
                         p.state == ModelDownloader.State.DOWNLOADING &&
                             p.kind == ModelDownloader.Kind.LLM ->
                             "$mb / $totalMb MB  ·  file ${p.fileIndex}/${p.fileCount}: ${p.currentFile}"
@@ -539,6 +639,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     b.tvVoiceStatus.text = when (p.state) {
                         ModelDownloader.State.LISTING -> "Looking up $label files…"
+                        ModelDownloader.State.IMPORTING ->
+                            "Importing local model files — $pct%."
                         ModelDownloader.State.DOWNLOADING ->
                             "Dependencies being installed — $label $pct%."
                         ModelDownloader.State.EXTRACTING ->
@@ -558,7 +660,7 @@ class MainActivity : AppCompatActivity() {
                     downloadingActive = false
                     b.downloadPanel.visibility = android.view.View.VISIBLE
                     b.progressDownload.progress = 0
-                    b.tvDownloadTitle.text = "$label download failed"
+                    b.tvDownloadTitle.text = "$label install failed"
                     b.tvDownloadDetail.text = p.error ?: "Unknown error"
                     b.tvVoiceStatus.text = "Setup failed. ${p.error ?: "Check your connection."}"
                     refreshModelStatus()
@@ -607,6 +709,12 @@ class MainActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
         val contacts = checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
             PackageManager.PERMISSION_GRANTED
+        val calls = checkSelfPermission(Manifest.permission.CALL_PHONE) ==
+            PackageManager.PERMISSION_GRANTED
+        val calendar = checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED &&
+            checkSelfPermission(Manifest.permission.WRITE_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
         val accessibility = isAccessibilityEnabled()
         b.tvCapabilities.text = buildString {
             appendLine(
@@ -622,8 +730,93 @@ class MainActivity : AppCompatActivity() {
                 "Contacts: " +
                     if (contacts) "allowed" else "not allowed — names stay as typed"
             )
+            appendLine(
+                "Calls: " +
+                    if (calls) "ready" else "not allowed — call commands need this"
+            )
+            appendLine(
+                "Calendar: " +
+                    if (calendar) "ready" else "not allowed — events need this"
+            )
             append("Typed Preview: always ready")
         }
+    }
+
+    // ── Offline model import (SAF) ───────────────────────────────────────────
+
+    private fun showImportDialog() {
+        // Explicit custom layout instead of AlertDialog#setItems: on-device the
+        // Material list rows did not render when a message was also present, so
+        // the chooser was unusable. One button per format is unambiguous.
+        val dialogBinding = DialogImportModelBinding.inflate(layoutInflater)
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.models_import_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+
+        fun choose(format: ImportFormat) {
+            // Close the chooser before the SAF picker opens, otherwise it sits
+            // underneath and reappears when the picker returns.
+            dialog.dismiss()
+            pendingImportFormat = format
+            // Providers disagree about archive/task MIME types, so the picker
+            // accepts everything and the manifest check validates the content.
+            when (format) {
+                ImportFormat.SHERPA_FILES -> importMultiple.launch(arrayOf("*/*"))
+                else -> importSingle.launch(arrayOf("*/*"))
+            }
+        }
+
+        dialogBinding.optVosk.setOnClickListener { choose(ImportFormat.VOSK_ZIP) }
+        dialogBinding.optSherpa.setOnClickListener { choose(ImportFormat.SHERPA_FILES) }
+        dialogBinding.optKws.setOnClickListener { choose(ImportFormat.KWS_TARBALL) }
+        dialogBinding.optLlm.setOnClickListener { choose(ImportFormat.LLM_TASK) }
+
+        dialog.show()
+    }
+
+    private fun startImport(format: ImportFormat, uris: List<Uri>) {
+        val files = uris.map { describeImport(it) }
+        lifecycleScope.launch {
+            toast("Importing local model files — no network.")
+            val result = ModelDownloader.get(applicationContext).importModel(format, files)
+            toast(
+                if (result != null) "Model imported, verified, and activated."
+                else "Import failed or was canceled. The previous model was kept."
+            )
+            refreshModelStatus()
+        }
+    }
+
+    /** Reads only picker metadata; the file itself is copied by the downloader. */
+    private fun describeImport(uri: Uri): ImportFile {
+        var name: String? = null
+        var size = -1L
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                        name = cursor.getString(nameIndex)
+                    }
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Fall back to the URI's last segment; the import validates names.
+        }
+        return ImportFile(uri, name ?: uri.lastPathSegment, size)
     }
 
     private fun refreshModelStatus() {

@@ -75,34 +75,9 @@ class SherpaEngine(private val context: Context) {
     }
 
     private fun buildRecognizer(dir: File): OfflineRecognizer {
-        val whisper = OfflineWhisperModelConfig().apply {
-            encoder = File(dir, ModelDownloader.SHERPA_ENCODER_FILE).absolutePath
-            decoder = File(dir, ModelDownloader.SHERPA_DECODER_FILE).absolutePath
-            language = "en"
-            task = "transcribe"
-        }
-        val model = OfflineModelConfig().apply {
-            this.whisper = whisper
-            tokens = File(dir, ModelDownloader.SHERPA_TOKENS_FILE).absolutePath
-            modelType = "whisper"
-            // 2 intra-op threads: plenty for short commands on a flagship,
-            // lower memory, and less exposure to onnxruntime threading bugs.
-            numThreads = 2
-        }
-        val config = OfflineRecognizerConfig().apply {
-            featConfig = FeatureConfig().apply {
-                sampleRate = 16000
-                featureDim = 80
-            }
-            modelConfig = model
-        }
-        // Model files live on external storage (absolute paths), NOT in APK
-        // assets — so AssetManager MUST be null here. Passing context.assets
-        // makes sherpa-onnx resolve absolute paths as APK assets, fail the
-        // read, and LOG(FATAL)-abort the entire process (uncatchable SIGABRT;
-        // this was the "dies right after dependencies installed" crash).
-        // See https://github.com/k2-fsa/sherpa-onnx/issues/2562
-        return OfflineRecognizer(null, config)
+        // Config lives in SherpaModelFactory so the provisioning smoke test
+        // loads the staged files with exactly the same options (Task 9).
+        return SherpaModelFactory.buildWhisperRecognizer(dir)
     }
 
     /**
@@ -120,7 +95,7 @@ class SherpaEngine(private val context: Context) {
                     stream = rec.createStream()
                     stream.acceptWaveform(samples, sampleRate)
                     rec.decode(stream)
-                    rec.getResult(stream).text?.trim() ?: ""
+                    rec.getResult(stream).text.trim()
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (t: Throwable) {

@@ -28,6 +28,8 @@
     <string name="capabilities_title">Capabilities</string>
     <string name="allow_microphone">Allow microphone</string>
     <string name="allow_contacts">Allow contacts</string>
+    <string name="allow_calls">Allow calls</string>
+    <string name="allow_calendar">Allow calendar</string>
     <string name="enable_accessibility">Enable accessibility</string>
     <string name="how_to_enable">How permissions are used</string>
     <string name="llm_optional">Optional AI model (Gemma 3 1B)</string>
@@ -35,4 +37,42 @@
     <string name="wake_word_toggle">Wake word "Hey Adam"</string>
     <string name="wake_word_desc">Off by default. When on, Adam keeps the microphone open in the background and starts a conversation when it hears the wake phrase.</string>
     <string name="models_title">Models</string>
+    <string name="models_import">Import model files (offline)</string>
+    <string name="models_import_title">Import offline model</string>
+    <string name="models_import_hint">Choose the official model archive or files. Adam copies them into its own storage, verifies them, and keeps the current model if the import fails. No network access is used.</string>
+    <string name="models_import_vosk">Vosk English speech (.zip)</string>
+    <string name="models_import_sherpa">Whisper Small.en files (3 files)</string>
+    <string name="models_import_kws">Keyword spotter (.tar.bz2)</string>
+    <string name="models_import_llm">Gemma 3 1B (.task, optional)</string>
+
+    <!-- Task 8: local capture diagnostics and canonical replay -->
+    <string name="diagnostics_open">Capture diagnostics &amp; replay</string>
+    <string name="diagnostics_title">Capture diagnostics</string>
+    <string name="diagnostics_intro">Records short clips so you can check the app-owned capture path. Nothing is uploaded. Clips are saved only when you tick the box, and you can delete them at any time.</string>
+    <string name="diagnostics_source_label">Microphone source</string>
+    <string name="diagnostics_source_mic">MIC</string>
+    <string name="diagnostics_source_voice">VOICE_RECOGNITION</string>
+    <string name="diagnostics_capture_label">Capture</string>
+    <string name="diagnostics_short">Short command</string>
+    <string name="diagnostics_long">Long dictation</string>
+    <string name="diagnostics_silence">Genuine silence</string>
+    <string name="diagnostics_manual_start">Start manual</string>
+    <string name="diagnostics_manual_end">End</string>
+    <string name="diagnostics_save_consent">Save this clip as exact PCM (16 kHz mono WAV)</string>
+    <string name="diagnostics_last_result">Last capture: —</string>
+    <string name="diagnostics_clips_label">Saved clips</string>
+    <string name="diagnostics_delete">Delete selected</string>
+    <string name="diagnostics_delete_all">Delete all</string>
+    <string name="diagnostics_no_clips">No clips saved.</string>
+    <string name="diagnostics_play">Play selected clip (speaker)</string>
+    <string name="diagnostics_replay_label">Replay (mock — cannot send or launch)</string>
+    <string name="diagnostics_replay">Replay selected clip</string>
+    <string name="diagnostics_replay_hint">Replay reads the saved file only: no microphone, no wake word, no speech output, no real executor.</string>
+    <string name="diagnostics_replay_output">Raw recognition: —\nNormalized policy: —\nDecision: —\nMock plan: —\nMock result: —\nExecuted: false</string>
+    <string name="diagnostics_eval_label">STT branch evaluation (Task 10)</string>
+    <string name="diagnostics_eval_status">Put corpus.tsv + WAVs in the eval folder, then run.</string>
+    <string name="diagnostics_eval_provision">Provision eval models</string>
+    <string name="diagnostics_eval_run">Run evaluation</string>
+    <string name="diagnostics_eval_hint">Evaluation only: reads clips from the eval folder and routes the recognised text through the mock-only path. Nothing is executed. Real WER needs held-out speech recorded on this phone.</string>
+    <string name="diagnostics_eval_output">No evaluation run yet.</string>
 </resources>

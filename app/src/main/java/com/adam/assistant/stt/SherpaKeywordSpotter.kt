@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Log
+import com.adam.assistant.core.SafeLog
 import com.adam.assistant.llm.ModelDownloader
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
@@ -94,35 +95,9 @@ class SherpaKeywordSpotter(private val context: Context) : WakeWordDetector {
     }
 
     private fun buildSpotter(dir: File): KeywordSpotter {
-        val transducer = OnlineTransducerModelConfig().apply {
-            encoder = File(dir, ModelDownloader.KWS_ENCODER_FILE).absolutePath
-            decoder = File(dir, ModelDownloader.KWS_DECODER_FILE).absolutePath
-            joiner = File(dir, ModelDownloader.KWS_JOINER_FILE).absolutePath
-        }
-        val model = OnlineModelConfig().apply {
-            this.transducer = transducer
-            tokens = File(dir, ModelDownloader.KWS_TOKENS_FILE).absolutePath
-            numThreads = 1
-            debug = false
-            provider = "cpu"
-            modelType = "zipformer"
-        }
-        val config = KeywordSpotterConfig().apply {
-            featConfig = FeatureConfig().apply {
-                sampleRate = SAMPLE_RATE
-                featureDim = 80
-            }
-            modelConfig = model
-            maxActivePaths = 4
-            keywordsFile = File(dir, ModelDownloader.KWS_KEYWORDS_FILE).absolutePath
-            keywordsScore = KEYWORDS_SCORE
-            keywordsThreshold = KEYWORDS_THRESHOLD
-            numTrailingBlanks = 1
-        }
-        // Disk paths, not APK assets → AssetManager MUST be null. Passing
-        // context.assets makes sherpa resolve absolute paths as APK assets,
-        // fail the read, and LOG(FATAL)-abort the process (the Whisper crash).
-        return KeywordSpotter(null, config)
+        // Config lives in SherpaModelFactory so the provisioning smoke test
+        // loads the staged files with exactly the same options (Task 9).
+        return SherpaModelFactory.buildKwsSpotter(dir)
     }
 
     override fun listen(keywords: List<String>): Flow<String> = callbackFlow {
@@ -138,7 +113,7 @@ class SherpaKeywordSpotter(private val context: Context) : WakeWordDetector {
                         // Reset so the same stream keeps spotting afterwards.
                         kws.reset(stream)
                         if (hit.isNotBlank()) {
-                            Log.i("Adam", "KWS hit: \"$hit\"")
+                            Log.i("Adam", "KWS hit: ${SafeLog.text(hit)}")
                             trySend(hit)
                         }
                     }
