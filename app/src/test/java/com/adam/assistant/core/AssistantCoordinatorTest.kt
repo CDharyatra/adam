@@ -3,6 +3,8 @@ package com.adam.assistant.core
 import com.adam.assistant.executor.ActionPort
 import com.adam.assistant.executor.ActionResult
 import com.adam.assistant.executor.MockActionPort
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,19 +33,7 @@ class AssistantCoordinatorTest {
         override fun match(
             entries: List<ContactCandidate>,
             heard: String
-        ): ContactMatch {
-            val needle = heard.lowercase().trim()
-            if (needle.isEmpty()) return ContactMatch.NotFound
-            val hits = entries.filter {
-                it.name.lowercase().contains(needle) ||
-                    needle.contains(it.name.lowercase())
-            }
-            return when {
-                hits.isEmpty() -> ContactMatch.NotFound
-                hits.size == 1 -> ContactMatch.Resolved(hits.first())
-                else -> ContactMatch.Ambiguous(hits)
-            }
-        }
+        ): ContactMatch = Contacts.match(entries, heard)
     }
 
     private fun intent(
@@ -73,26 +63,50 @@ class AssistantCoordinatorTest {
         }
     }
 
+    private class FakeApps : AppRegistry {
+        private val whatsApp = AppTarget("WhatsApp", "com.whatsapp")
+        private val business = AppTarget("WhatsApp Business", "com.whatsapp.w4b")
+
+        override fun resolve(name: String): AppTarget? = when (name.trim().lowercase()) {
+            "whatsapp" -> whatsApp
+            "whatsapp business" -> business
+            else -> null
+        }
+
+        override fun candidates(name: String): List<AppTarget> =
+            if (name.trim().equals("whats", ignoreCase = true)) {
+                listOf(whatsApp, business)
+            } else {
+                emptyList()
+            }
+    }
+
     private fun coordinator(
         router: CommandRouter,
         executor: ActionPort,
         contacts: ContactDirectory = EmptyContactDirectory,
+        apps: AppRegistry = PassthroughAppRegistry,
         preview: ActionPort = MockActionPort(),
         now: () -> Long = { 1_000L },
         ttlMs: Long = 90_000L,
         routeTimeoutMs: Long = 1_000L,
         executionTimeoutMs: Long = 5_000L,
-        planIds: () -> String = { "plan-1" }
+        planIds: () -> String = { "plan-1" },
+        wallClock: () -> Long = { 1_700_000_000_000L },
+        zone: java.time.ZoneId = java.time.ZoneId.of("UTC")
     ) = AssistantCoordinator(
         router = router,
         executor = executor,
         contacts = contacts,
+        appRegistry = apps,
         previewExecutor = preview,
         nowMs = now,
         sessionTtlMs = ttlMs,
         routeTimeoutMs = routeTimeoutMs,
         executionTimeoutMs = executionTimeoutMs,
-        planIdFactory = planIds
+        planIdFactory = planIds,
+        wallClockMs = wallClock,
+        zoneId = zone
     )
 
     @Test
@@ -189,6 +203,40 @@ class AssistantCoordinatorTest {
     }
 
     @Test
+    fun ambiguousAppNameAsksInsteadOfPickingAWinner() = runBlocking {
+        val real = RecordingPort()
+        val preview = MockActionPort()
+        val c = coordinator(
+            router(
+                "open whats" to intent(AssistantCommand.Action.OPEN_APP, "whats")
+                    .copy(source = MatchSource.EXPLICIT)
+            ),
+            executor = real,
+            apps = FakeApps(),
+            preview = preview
+        )
+
+        val ask = c.submitText("open whats", InputSource.TYPED, CommandMode.DRY_RUN)
+
+        assertTrue(ask.awaitingInput)
+        assertTrue(ask.speech.contains("WhatsApp Business"))
+        assertTrue(ask.speech.contains("WhatsApp"))
+        assertTrue(real.plans.isEmpty())
+        assertTrue(preview.operations.isEmpty())
+
+        val done = c.submitText(
+            "WhatsApp Business",
+            InputSource.TYPED,
+            CommandMode.DRY_RUN
+        )
+
+        assertEquals("WhatsApp Business", done.plan?.command?.target)
+        assertEquals("com.whatsapp.w4b", done.plan?.command?.params?.get("package"))
+        assertEquals(1, preview.operations.size)
+        assertTrue(real.plans.isEmpty())
+    }
+
+    @Test
     fun dryRunSensitiveActionStillNeedsConsentButNeverTouchesRealPort() = runBlocking {
         val real = RecordingPort()
         val preview = MockActionPort()
@@ -256,6 +304,56 @@ class AssistantCoordinatorTest {
         assertEquals(1, mock.operations.size)
         assertEquals("Hello!", mock.operations[0].params["body"])
         assertTrue(done.result is ActionResult.DraftOpened)
+    }
+
+    @Test
+    fun whatsAppDraftSpeechNeverClaimsDelivery() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router(
+                "message john saying hello" to intent(
+                    AssistantCommand.Action.SEND_MESSAGE,
+                    "John",
+                    "app" to "WhatsApp",
+                    "body" to "Hello!"
+                )
+            ),
+            executor = mock,
+            contacts = FakeDirectory(listOf(ContactCandidate("John", "+15550002")))
+        )
+
+        c.submitText("message John saying Hello", InputSource.TYPED, CommandMode.EXECUTE)
+        val done = c.submitText("Yes.", InputSource.TYPED, CommandMode.EXECUTE)
+
+        assertTrue(done.result is ActionResult.DraftOpened)
+        // WhatsApp deep links cannot confirm a chat actually opened, so the
+        // speech must stay conditional and never claim a draft/delivery.
+        assertTrue(done.speech.contains("If a chat opened", ignoreCase = true))
+        assertTrue(done.speech.contains("nothing is sent", ignoreCase = true))
+        assertFalse(done.speech.contains("with a draft to"))
+    }
+
+    @Test
+    fun smsDraftSpeechKeepsDraftWording() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router(
+                "message john saying hello" to intent(
+                    AssistantCommand.Action.SEND_MESSAGE,
+                    "John",
+                    "app" to "Messages",
+                    "body" to "Hello!"
+                )
+            ),
+            executor = mock,
+            contacts = FakeDirectory(listOf(ContactCandidate("John", "+15550002")))
+        )
+
+        c.submitText("message John saying Hello", InputSource.TYPED, CommandMode.EXECUTE)
+        val done = c.submitText("Yes.", InputSource.TYPED, CommandMode.EXECUTE)
+
+        assertTrue(done.result is ActionResult.DraftOpened)
+        assertTrue(done.speech.contains("with a draft for John", ignoreCase = true))
     }
 
     @Test
@@ -505,10 +603,73 @@ class AssistantCoordinatorTest {
         assertTrue(mock.operations.isEmpty())
     }
 
+    @Test
+    fun supersededSubmissionIsCancelledAndNeverExecutes() = runBlocking {
+        val mock = MockActionPort()
+        val entered = CompletableDeferred<Unit>()
+        val c = coordinator(
+            CommandRouter { text ->
+                when (text) {
+                    "slow" -> {
+                        entered.complete(Unit)
+                        delay(10_000)
+                        intent(
+                            AssistantCommand.Action.SEND_MESSAGE,
+                            "John",
+                            "body" to "Hi"
+                        )
+                    }
+                    else -> intent(AssistantCommand.Action.OPEN_APP, "Spotify")
+                }
+            },
+            executor = mock
+        )
+
+        // Superseded (Task 7): a newer submission must own the slot, cancel the
+        // older one, and the cancelled plan must never reach the executor.
+        val first = async {
+            c.submitText("slow", InputSource.TYPED, CommandMode.EXECUTE)
+        }
+        entered.await()
+        val second = c.submitText("open spotify", InputSource.TYPED, CommandMode.EXECUTE)
+        val firstReply = first.await()
+
+        assertTrue(firstReply.result is ActionResult.Cancelled)
+        assertTrue(
+            mock.operations.none { it.action == AssistantCommand.Action.SEND_MESSAGE }
+        )
+        assertEquals(AssistantCommand.Action.OPEN_APP, second.plan?.command?.action)
+    }
+
+    @Test
+    fun cancelDuringRoutingPreventsExecution() = runBlocking {
+        val mock = MockActionPort()
+        val entered = CompletableDeferred<Unit>()
+        val c = coordinator(
+            CommandRouter {
+                entered.complete(Unit)
+                delay(10_000)
+                intent(AssistantCommand.Action.SEND_MESSAGE, "John", "body" to "Hi")
+            },
+            executor = mock
+        )
+
+        val job = async {
+            c.submitText("message John", InputSource.TYPED, CommandMode.EXECUTE)
+        }
+        entered.await()
+        c.cancel()
+        val reply = job.await()
+
+        assertTrue(reply.result is ActionResult.Cancelled)
+        assertEquals("Okay, cancelled.", reply.speech)
+        assertTrue(mock.operations.isEmpty())
+    }
+
     // ── Task 5 acceptance: recipient resolution, numbers, model guard ────────
 
     @Test
-    fun makeCallWithoutNumberAsksForPhoneThenConfirms() = runBlocking {
+    fun makeCallWithoutNumberAsksForPhoneThenExecutesWithoutConsent() = runBlocking {
         val mock = MockActionPort()
         val c = coordinator(
             router("call zoe" to intent(AssistantCommand.Action.MAKE_CALL, "Zoe")),
@@ -520,10 +681,79 @@ class AssistantCoordinatorTest {
         assertEquals(DialogState.SLOT, ask.dialog)
         assertTrue(mock.operations.isEmpty())
 
-        val confirm = c.submitText("+15550000001", InputSource.TYPED, CommandMode.EXECUTE)
-        assertTrue(confirm.awaitingInput)
-        assertEquals(DialogState.CONFIRM, confirm.dialog)
-        assertEquals("+15550000001", confirm.plan!!.command.params["phone"])
+        val done = c.submitText("+15550000001", InputSource.TYPED, CommandMode.EXECUTE)
+        assertFalse(done.awaitingInput)
+        assertEquals(DialogState.NONE, done.dialog)
+        assertTrue(mock.operations.size == 1)
+        assertEquals("+15550000001", done.plan!!.command.params["phone"])
+    }
+
+    @Test
+    fun fuzzyContactAsksDidYouMeanAndYesExecutes() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router("call shubham" to intent(AssistantCommand.Action.MAKE_CALL, "Shubham")),
+            executor = mock,
+            contacts = FakeDirectory(
+                listOf(ContactCandidate("Shubhanshu", "+919800000001", contactId = 7L))
+            )
+        )
+
+        val ask = c.submitText("call shubham", InputSource.TYPED, CommandMode.EXECUTE)
+        assertTrue(ask.awaitingInput)
+        assertEquals(DialogState.CONTACT, ask.dialog)
+        assertTrue(ask.speech.contains("Did you mean Shubhanshu"))
+        assertTrue(mock.operations.isEmpty())
+
+        val done = c.submitText("yes", InputSource.TYPED, CommandMode.EXECUTE)
+        assertFalse(done.awaitingInput)
+        assertEquals(1, mock.operations.size)
+        assertEquals("Shubhanshu", done.plan!!.command.target)
+    }
+
+    @Test
+    fun fuzzyContactSuggestionCanBeDeclined() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router("call shubham" to intent(AssistantCommand.Action.MAKE_CALL, "Shubham")),
+            executor = mock,
+            contacts = FakeDirectory(
+                listOf(ContactCandidate("Shubhanshu", "+919800000001", contactId = 7L))
+            )
+        )
+
+        c.submitText("call shubham", InputSource.TYPED, CommandMode.EXECUTE)
+        val no = c.submitText("no", InputSource.TYPED, CommandMode.EXECUTE)
+
+        assertFalse(no.awaitingInput)
+        assertEquals(DialogState.NONE, no.dialog)
+        assertTrue(mock.operations.isEmpty())
+    }
+
+    @Test
+    fun duplicateContactNumbersAreDedupedBeforeAsking() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router("message dad saying hello" to intent(
+                AssistantCommand.Action.SEND_MESSAGE, "Dad", "body" to "hello")),
+            executor = mock,
+            contacts = FakeDirectory(
+                listOf(
+                    ContactCandidate(
+                        "Dad",
+                        contactId = 3L,
+                        numbers = listOf(
+                            ContactNumber(1L, "+15550000009", "Mobile"),
+                            ContactNumber(2L, "+15550000009", "Mobile")
+                        )
+                    )
+                )
+            )
+        )
+
+        val ask = c.submitText("message dad saying hello", InputSource.TYPED, CommandMode.EXECUTE)
+        // Duplicate numbers collapse to one, so no "which number" dialog.
+        assertEquals(DialogState.CONFIRM, ask.dialog)
         assertTrue(mock.operations.isEmpty())
     }
 
@@ -665,5 +895,51 @@ class AssistantCoordinatorTest {
         c.submitText("yes", InputSource.TYPED, CommandMode.EXECUTE)
 
         assertEquals(1, mock.operations.size)
+    }
+
+    @Test
+    fun calendarEventAsksForStartThenParsesTheAnswer() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router("add event lunch" to intent(
+                AssistantCommand.Action.ADD_CALENDAR_EVENT, "Lunch",
+                "description" to "Lunch")),
+            executor = mock,
+            wallClock = {
+                java.time.Instant.parse("2026-11-25T09:00:00Z").toEpochMilli()
+            }
+        )
+
+        val ask = c.submitText("add event lunch", InputSource.TYPED, CommandMode.EXECUTE)
+        assertTrue(ask.awaitingInput)
+        assertEquals(DialogState.SLOT, ask.dialog)
+        assertTrue(mock.operations.isEmpty())
+
+        val done = c.submitText("tomorrow at 1pm", InputSource.TYPED, CommandMode.EXECUTE)
+        assertFalse(done.awaitingInput)
+        assertEquals(1, mock.operations.size)
+        assertEquals(
+            java.time.Instant.parse("2026-11-26T13:00:00Z").toEpochMilli().toString(),
+            done.plan!!.command.params["start"]
+        )
+        assertEquals("Lunch", done.plan!!.command.target)
+    }
+
+    @Test
+    fun calendarEventRepromptsWhenTheAnswerHasNoTime() = runBlocking {
+        val mock = MockActionPort()
+        val c = coordinator(
+            router("add event lunch" to intent(
+                AssistantCommand.Action.ADD_CALENDAR_EVENT, "Lunch",
+                "description" to "Lunch")),
+            executor = mock
+        )
+
+        c.submitText("add event lunch", InputSource.TYPED, CommandMode.EXECUTE)
+        val vague = c.submitText("at 9", InputSource.TYPED, CommandMode.EXECUTE)
+
+        assertTrue(vague.awaitingInput)
+        assertEquals(DialogState.SLOT, vague.dialog)
+        assertTrue(mock.operations.isEmpty())
     }
 }

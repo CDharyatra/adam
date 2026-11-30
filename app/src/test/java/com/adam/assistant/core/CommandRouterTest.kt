@@ -4,6 +4,7 @@ import com.adam.assistant.llm.DeterministicRouter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -151,9 +152,50 @@ class CommandRouterTest {
     }
 
     @Test
+    fun emailAboutPhraseBecomesSubjectNotRecipient() {
+        val match = route("email adam.draft@example.com about Weekly update")
+        assertEquals(AssistantCommand.Action.SEND_EMAIL, match.command.action)
+        assertEquals("adam.draft@example.com", match.command.target)
+        assertEquals("Weekly update", match.command.params["subject"])
+    }
+
+    @Test
+    fun emailSubjectKeywordStillWorks() {
+        val match = route("email adam.draft@example.com subject Status body All good")
+        assertEquals("adam.draft@example.com", match.command.target)
+        assertEquals("Status", match.command.params["subject"])
+        assertEquals("All good", match.command.params["body"])
+    }
+
+    @Test
     fun typedRouterIsACommandRouter() {
         val commandRouter: CommandRouter = router
         val match = runBlocking { commandRouter.route("Back.") }
         assertTrue(match.command.action == AssistantCommand.Action.BACK)
+    }
+
+    @Test
+    fun calendarEventParsesTitleAndStart() {
+        val fixed = DeterministicRouter(
+            nowMs = { java.time.Instant.parse("2026-11-25T09:00:00Z").toEpochMilli() },
+            zoneId = java.time.ZoneId.of("UTC")
+        )
+        val match = runBlocking { fixed.route("add a calendar event Lunch tomorrow at 1pm") }
+        assertEquals(AssistantCommand.Action.ADD_CALENDAR_EVENT, match.command.action)
+        assertEquals("Lunch", match.command.target)
+        assertEquals("Lunch", match.command.params["description"])
+        assertEquals(
+            java.time.Instant.parse("2026-11-26T13:00:00Z").toEpochMilli().toString(),
+            match.command.params["start"]
+        )
+    }
+
+    @Test
+    fun calendarEventWithoutTimeStillParsesTitle() {
+        // The start is left absent on purpose so the policy asks "when?".
+        val match = route("schedule a meeting with Bob")
+        assertEquals(AssistantCommand.Action.ADD_CALENDAR_EVENT, match.command.action)
+        assertEquals("Bob", match.command.target)
+        assertNull(match.command.params["start"])
     }
 }

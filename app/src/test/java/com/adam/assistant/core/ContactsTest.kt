@@ -25,9 +25,10 @@ class ContactsTest {
     }
 
     @Test
-    fun closeTypoStillResolves() {
+    fun closeTypoIsSuggestedNotSilentlyResolved() {
         val m = Contacts.match(listOf(john), "jon smith")
-        assertTrue(m is ContactMatch.Resolved)
+        assertTrue(m is ContactMatch.Ambiguous)
+        assertEquals(1, (m as ContactMatch.Ambiguous).candidates.size)
     }
 
     @Test

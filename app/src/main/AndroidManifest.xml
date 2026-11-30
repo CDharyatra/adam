@@ -8,10 +8,22 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.SET_ALARM" />
+    <!-- The real constant value is com.android.alarm.permission.SET_ALARM;
+         'android.permission.SET_ALARM' is not a defined permission, so the
+         clock app's alarm/timer handlers rejected our intents. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Placing calls is optional hardware; on a device without a telephony
+         radio everything else still works and CALL_PHONE is never requested. -->
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
 
     <!-- Package visibility is scoped to exactly the handoffs Adam performs
          (Task 6): launchable apps by label, the specific third-party apps it
@@ -22,10 +34,14 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- External web links + web search -->
+        <!-- External web links + web search. Each <intent> may declare only
+             one data scheme, so https and http need separate entries. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
             <data android:scheme="http" />
         </intent>
         <intent>
@@ -39,6 +55,10 @@
         <intent>
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -100,6 +120,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
            </intent-filter>
        </activity>
+
+        <!-- Local capture diagnostics + canonical replay (Task 8). Not exported:
+             it is only reachable from the main screen. -->
+        <activity
+            android:name=".ui.DiagnosticsActivity"
+            android:exported="false"
+            android:label="@string/diagnostics_title" />
 
         <!-- Accessibility Service -->
         <service

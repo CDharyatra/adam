@@ -171,7 +171,8 @@ object CommandSchemas {
         ActionSchema(Action.ADD_CALENDAR_EVENT, targetRequired = true, params = listOf(
             text("title"),
             text("description"),
-            integer("start", min = 0)
+            integer("start", required = true, min = 0),
+            integer("end", min = 0)
         )),
         ActionSchema(Action.SEND_EMAIL, targetRequired = true, params = listOf(
             text("app"),

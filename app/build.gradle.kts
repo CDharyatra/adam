@@ -83,9 +83,10 @@ dependencies {
     // Vosk offline STT — 0.3.75 ships 16 KB-aligned .so files for Android 15+
     implementation("com.alphacephei:vosk-android:0.3.75@aar") { isTransitive = true }
 
-    // Sherpa-ONNX offline STT — Parakeet 0.6B via JitPack AAR (offline, no cloud).
-    // Vosk stays for wake-word + fallback; Parakeet owns command transcription.
-    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.7")
+    // Sherpa-ONNX offline STT — Whisper Small.en (reference) + Moonshine/Zipformer
+    // branch evaluation. v2.0.1 adds OfflineMoonshineModelConfig (mergedDecoder) and
+    // the online model configs (Task 10). Vosk stays for wake-word + fallback.
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.1")
     // tar.bz2 extraction for the Parakeet model archive on-device
     implementation("org.apache.commons:commons-compress:1.26.0")
 

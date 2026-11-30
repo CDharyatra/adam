@@ -168,6 +168,7 @@ class CommandPolicy(
             }
             "phone" -> "Which phone number should I use?"
             "subject" -> "What subject should the email use?"
+            "start" -> "When should the event start? Tell me a date and time."
             "hour" -> "What hour should the alarm be?"
             "minute" -> "Which minute should the alarm be?"
             "seconds" -> "How long should the timer be?"

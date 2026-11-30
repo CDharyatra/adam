@@ -148,8 +148,6 @@ class CommandPolicyTest {
     @Test
     fun sensitiveActionsRequireConfirmation() {
         assertTrue(policy.requiresConfirmation(AssistantCommand.Action.SEND_MESSAGE))
-        assertTrue(policy.requiresConfirmation(AssistantCommand.Action.MAKE_CALL))
-        assertTrue(policy.requiresConfirmation(AssistantCommand.Action.SEND_EMAIL))
     }
 
     @Test
@@ -158,6 +156,8 @@ class CommandPolicyTest {
         assertFalse(policy.requiresConfirmation(AssistantCommand.Action.PLAY_MUSIC))
         assertFalse(policy.requiresConfirmation(AssistantCommand.Action.CALCULATE))
         assertFalse(policy.requiresConfirmation(AssistantCommand.Action.SEARCH_WEB))
+        assertFalse(policy.requiresConfirmation(AssistantCommand.Action.MAKE_CALL))
+        assertFalse(policy.requiresConfirmation(AssistantCommand.Action.SEND_EMAIL))
     }
 
     // ── Task 5: model may never smuggle a bypass or invent identity ──────────

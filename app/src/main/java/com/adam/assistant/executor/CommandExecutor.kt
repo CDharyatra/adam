@@ -1,6 +1,7 @@
 package com.adam.assistant.executor
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,13 +20,14 @@ import com.adam.assistant.core.KnownApps
 import com.adam.assistant.core.NumberWords
 import com.adam.assistant.core.ValidatedPlan
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class CommandExecutor(
     private val context: Context,
@@ -90,26 +92,34 @@ class CommandExecutor(
             ).firstOrNull { it.loadLabel(pm).toString().equals(appName, ignoreCase = true) }
              ?.let { pm.getLaunchIntentForPackage(it.activityInfo.packageName) }
 
-        return if (intent != null) {
+        if (intent == null) return "$appName is not installed."
+        return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             "Opening $appName."
-        } else {
-            "$appName is not installed."
+        } catch (_: Exception) {
+            "Could not open $appName. Android denied the launch."
         }
     }
 
     private fun makeCall(contact: String, phone: String?): String {
         if (phone.isNullOrBlank()) return "I need a phone number to call."
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+        if (context.checkSelfPermission(Manifest.permission.CALL_PHONE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return "I need phone-call permission before I can call $contact."
+        }
+        val intent = Intent(Intent.ACTION_CALL, Uri.parse("tel:$phone"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (intent.resolveActivity(context.packageManager) == null) {
-            return "Could not open the dialer for $contact."
+            return "No phone app is available to call $contact."
         }
         return try {
             context.startActivity(intent)
-            "Opening the dialer for $contact. Press call to continue."
+            "Calling $contact. If your phone asks again, confirm the call."
+        } catch (e: SecurityException) {
+            "I need phone-call permission before I can call $contact."
         } catch (e: Exception) {
-            "Could not open the dialer for $contact."
+            "Could not start the call to $contact."
         }
     }
 
@@ -147,25 +157,28 @@ class CommandExecutor(
     }
 
     private fun setAlarm(cmd: AssistantCommand): String {
-        if (!hasAlarmPermission()) return "I don't have permission to set alarms."
+        // ACTION_SET_ALARM needs no permission from the caller; the historical
+        // SET_ALARM permission is the clock app's, not ours, and is no longer
+        // grantable on recent Android. Dispatch and let the clock app decide.
         val text = listOfNotNull(cmd.target.takeIf { it.isNotBlank() }, cmd.params["hour"], cmd.params["minute"]).joinToString(" ")
         val (h, m) = parseTime(text) ?: return "Could not understand the time. Say something like 'set alarm for 7 30 AM'."
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             putExtra(AlarmClock.EXTRA_HOUR, h)
             putExtra(AlarmClock.EXTRA_MINUTES, m)
             putExtra(AlarmClock.EXTRA_MESSAGE, cmd.target.ifBlank { "Alarm" })
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {
             context.startActivity(intent)
-            "Opening the alarm screen for ${"%02d:%02d".format(h, m)} — confirm to save it."
+            "Alarm request sent for ${"%02d:%02d".format(h, m)}."
         } catch (e: Exception) {
             "No alarm app available."
         }
     }
 
     private fun setTimer(cmd: AssistantCommand): String {
-        if (!hasAlarmPermission()) return "I don't have permission to set timers."
+        // See setAlarm: the clock intents require no caller permission.
         // Prefer the typed seconds slot; never silently ignore it. Bound the
         // value so an absurd number can't be handed to the clock app.
         val explicit = cmd.params["seconds"]?.toLongOrNull()
@@ -178,11 +191,12 @@ class CommandExecutor(
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
             putExtra(AlarmClock.EXTRA_LENGTH, seconds.toInt())
             putExtra(AlarmClock.EXTRA_MESSAGE, cmd.target.ifBlank { "Timer" })
+            putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return try {
             context.startActivity(intent)
-            "Opening a timer for ${formatDuration(seconds)} — confirm to start it."
+            "Timer request sent for ${formatDuration(seconds)}."
         } catch (e: Exception) {
             "No clock app available."
         }
@@ -197,19 +211,54 @@ class CommandExecutor(
         if (start == null || start <= 0L) {
             return "When should the event start? Tell me a date and time."
         }
-        val intent = Intent(Intent.ACTION_INSERT).apply {
-            data = CalendarContract.Events.CONTENT_URI
-            putExtra(CalendarContract.Events.TITLE, title)
-            putExtra(CalendarContract.Events.DESCRIPTION, desc)
-            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
-            putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 60 * 60 * 1000L)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!hasCalendarWritePermission()) {
+            return "I need calendar permission before I can save that event."
         }
-        return try {
-            context.startActivity(intent)
-            "Opening a calendar draft: $title — confirm to save it."
+        val calendarId = writableCalendarId()
+            ?: return "I couldn't find a writable calendar to save the event."
+        val end = cmd.params["end"]?.trim()?.toLongOrNull()?.takeIf { it > start }
+            ?: (start + 60 * 60 * 1000L)
+        val values = ContentValues().apply {
+            put(CalendarContract.Events.CALENDAR_ID, calendarId)
+            put(CalendarContract.Events.TITLE, title)
+            put(CalendarContract.Events.DESCRIPTION, desc)
+            put(CalendarContract.Events.DTSTART, start)
+            put(CalendarContract.Events.DTEND, end)
+            put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+        }
+        val created = try {
+            context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
         } catch (e: Exception) {
-            "No calendar app available."
+            null
+        }
+        return if (created == null) {
+            "I couldn't save the calendar event."
+        } else {
+            "Saved calendar event: $title at " +
+                SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(start)) + "."
+        }
+    }
+
+    private fun hasCalendarWritePermission(): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun writableCalendarId(): Long? {
+        val projection = arrayOf(CalendarContract.Calendars._ID)
+        val selection = "${CalendarContract.Calendars.VISIBLE} = 1 AND " +
+            "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= 500"
+        return try {
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                selection,
+                null,
+                CalendarContract.Calendars.IS_PRIMARY + " DESC"
+            )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -217,7 +266,14 @@ class CommandExecutor(
         val to      = cmd.target
         val subject = cmd.params["subject"] ?: ""
         val body    = cmd.params["body"] ?: ""
-        val uri = Uri.parse("mailto:${Uri.encode(to)}?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")
+        // Build the mailto string directly. Uri.Builder over an opaque mailto
+        // part drops the address the moment a query parameter is added (build()
+        // switches to hierarchical mode), which left Gmail's recipient blank.
+        // A parsed string keeps the address in the path and encodes only the
+        // subject/body query values.
+        val uri = Uri.parse(
+            "mailto:$to?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
+        )
         val intent = Intent(Intent.ACTION_SENDTO, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
             context.startActivity(intent)
@@ -363,50 +419,58 @@ class CommandExecutor(
         return "Opening $app to search \"$query\" — pick a track to play it."
     }
 
-    private suspend fun sendMessage(cmd: AssistantCommand): String {
+    private fun sendMessage(cmd: AssistantCommand): String {
         val contact = cmd.target
-        val body    = cmd.params["body"] ?: return "No message body provided."
-        val app     = cmd.params["app"] ?: "WhatsApp"
-
+        val body = cmd.params["body"] ?: return "No message body provided."
+        val app = cmd.params["app"] ?: "WhatsApp"
         val phone = cmd.params["phone"]
-        if (app.equals("WhatsApp", ignoreCase = true) && !phone.isNullOrBlank()) {
-            // Canonical-number prefilled draft, scoped to the WhatsApp package
-            // so it never lands in some other handler. Falls through to the
-            // generic app path when WhatsApp isn't installed.
+        if (phone.isNullOrBlank()) return "I need a phone number for $contact."
+
+        val packageName = cmd.params["package"] ?: KnownApps.staticPackage(app)
+        val whatsApp = app.equals("WhatsApp", ignoreCase = true) ||
+            app.equals("WhatsApp Business", ignoreCase = true) ||
+            packageName == "com.whatsapp" || packageName == "com.whatsapp.w4b"
+
+        if (whatsApp) {
+            // Canonical-number prefilled draft only. There is deliberately no
+            // accessibility fallback that types into an uncertain chat window.
             val uri = Uri.parse("https://wa.me/$phone?text=${Uri.encode(body)}")
             val deepLink = Intent(Intent.ACTION_VIEW, uri)
-                .setPackage(KnownApps.staticPackage("whatsapp"))
+                .setPackage(packageName ?: KnownApps.staticPackage("whatsapp"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (deepLink.resolveActivity(context.packageManager) != null) {
-                return try {
-                    context.startActivity(deepLink)
-                    "I opened WhatsApp with a draft to $contact. " +
-                        "Review it and press send yourself."
-                } catch (_: SecurityException) {
-                    "Couldn't open WhatsApp for that number."
-                }
+            if (deepLink.resolveActivity(context.packageManager) == null) {
+                return "$app is not installed or cannot open message drafts."
+            }
+            return try {
+                context.startActivity(deepLink)
+                "I opened $app for $contact. If a chat opened, your draft " +
+                    "is prefilled; nothing is sent until you press send yourself."
+            } catch (_: Exception) {
+                "Couldn't open $app for that number."
             }
         }
 
-        val openResult = openApp(app)
-        if (openResult.contains("not installed")) return openResult
+        if (app.equals("Messages", ignoreCase = true) ||
+            packageName == "com.google.android.apps.messaging"
+        ) {
+            val sms = Intent(
+                Intent.ACTION_SENDTO,
+                Uri.fromParts("smsto", phone, null)
+            ).putExtra("sms_body", body).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (!packageName.isNullOrBlank()) sms.setPackage(packageName)
+            if (sms.resolveActivity(context.packageManager) == null) {
+                return "No SMS compose app is available."
+            }
+            return try {
+                context.startActivity(sms)
+                "I opened Messages with a draft to $contact. " +
+                    "Review it and press send yourself."
+            } catch (_: Exception) {
+                "Couldn't open SMS compose for $contact."
+            }
+        }
 
-        val svc = AdamAccessibilityService.instance.value
-            ?: return "Please enable Adam's Accessibility Service in Settings."
-
-        waitForNode(svc, "Search") ?: waitForNode(svc, "New chat")
-            ?: return "Could not load $app."
-        svc.clickNodeWithText("Search").also { if (!it) svc.clickNodeWithText("New chat") }
-
-        waitForNode(svc, contact) ?: run { svc.typeText(contact); waitForNode(svc, contact) }
-        svc.clickNodeWithText(contact)
-
-        waitForNode(svc, "Type a message") ?: waitForNode(svc, "Message")
-            ?: return "Could not open chat with $contact."
-        svc.clickNodeWithText("Type a message").also { if (!it) svc.clickNodeWithText("Message") }
-        svc.typeText(body)
-
-        return "I opened $app with a draft to $contact. Review it and press send yourself."
+        return "I can prepare message drafts only in WhatsApp or Messages right now."
     }
 
     private fun calculate(expression: String): String =
@@ -463,20 +527,6 @@ class CommandExecutor(
         return "Opening recent apps."
     }
 
-    private suspend fun waitForNode(
-        svc: AdamAccessibilityService,
-        label: String,
-        timeoutMs: Long = 5_000,
-        intervalMs: Long = 200
-    ): String? = withTimeoutOrNull(timeoutMs) {
-        while (true) {
-            if (svc.findNodeByText(svc.rootInActiveWindow, label) != null) return@withTimeoutOrNull label
-            delay(intervalMs)
-        }
-        @Suppress("UNREACHABLE_CODE")
-        null
-    }
-
     private fun parseTime(text: String): Pair<Int, Int>? {
         val t = text.lowercase()
         val match = Regex("""(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?""")
@@ -522,10 +572,6 @@ class CommandExecutor(
             else  -> "${s}s"
         }
     }
-
-    private fun hasAlarmPermission(): Boolean =
-        context.checkSelfPermission(Manifest.permission.SET_ALARM) ==
-            PackageManager.PERMISSION_GRANTED
 
     private fun resolvePackage(appName: String): String {
         KnownApps.staticPackage(appName)?.let { return it }

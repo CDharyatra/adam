@@ -27,6 +27,23 @@ class ProvisionBudgetTest {
         assertEquals(50_000L, ProvisionBudget.shortfallBytes(250_000L, 100_000L))
         assertEquals(0L, ProvisionBudget.shortfallBytes(400_000L, 100_000L))
     }
+
+    @Test
+    fun nonPositiveMultiplierNeverBlocks() {
+        assertEquals(0L, ProvisionBudget.requiredForDownload(1_000L, multiplier = 0L))
+        assertEquals(0L, ProvisionBudget.requiredForDownload(1_000L, multiplier = -2L))
+        assertTrue(ProvisionBudget.hasRoom(0L, 1_000L, multiplier = 0L))
+    }
+
+    @Test
+    fun extractionMultiplierIsStricterThanDownload() {
+        // Archive + extracted staging coexist on disk, so archive models need
+        // more headroom than a single-file download.
+        assertTrue(
+            ProvisionBudget.requiredForDownload(100L, ProvisionBudget.EXTRACTION_HEADROOM_MULTIPLIER) >
+                ProvisionBudget.requiredForDownload(100L, ProvisionBudget.DOWNLOAD_HEADROOM_MULTIPLIER)
+        )
+    }
 }
 
 class ProvisionHashesTest {

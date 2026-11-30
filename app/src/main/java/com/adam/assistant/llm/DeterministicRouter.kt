@@ -4,13 +4,19 @@ import com.adam.assistant.core.AssistantCommand
 import com.adam.assistant.core.AssistantCommand.Action
 import com.adam.assistant.core.AssistantCommand.PlanStatus
 import com.adam.assistant.core.CommandRouter
+import com.adam.assistant.core.DateTimeParser
 import com.adam.assistant.core.IntentMatch
 import com.adam.assistant.core.MatchSource
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 
 class DeterministicRouter(
     templates: List<Template> = BUILT_IN_TEMPLATES,
-    private val maxInputWords: Int = MAX_INPUT_WORDS
+    private val maxInputWords: Int = MAX_INPUT_WORDS,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val zoneId: ZoneId = ZoneId.systemDefault()
 ) : CommandRouter {
 
     private data class Parsed(
@@ -403,7 +409,9 @@ class DeterministicRouter(
             IGNORE_CASE
         ).find(raw) ?: return null
         val rest = raw.substring(prefix.range.last + 1)
-        val subjectMarker = Regex("\\s+subject\\s+", IGNORE_CASE).find(rest)
+        // "about" is the natural spoken subject marker; treat it as an alias
+        // for the literal "subject" keyword so the address never swallows it.
+        val subjectMarker = Regex("\\s+(?:subject|about)\\s+", IGNORE_CASE).find(rest)
         val bodyMarker = Regex("\\s+body\\s+", IGNORE_CASE).find(rest)
         val targetEnd = listOfNotNull(
             subjectMarker?.range?.first,
@@ -635,7 +643,11 @@ class DeterministicRouter(
     }
 
     private fun calendar(raw: String): IntentMatch? {
-        if (!Regex("\\b(?:calendar|event|reminder)\\b", IGNORE_CASE).containsMatchIn(raw)) {
+        if (!Regex(
+                "\\b(?:calendar|event|reminder|meeting|appointment)\\b",
+                IGNORE_CASE
+            ).containsMatchIn(raw)
+        ) {
             return null
         }
         val prefix = Regex("^(?:add|schedule|create)\\s+", IGNORE_CASE).find(raw)
@@ -649,14 +661,42 @@ class DeterministicRouter(
                 "What should the event be?"
             )
         }
+        val title = calendarTitle(body)
+        val eventWhen = DateTimeParser.parse(
+            body,
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs()), zoneId)
+        )
+        val params = mutableMapOf("description" to title)
+        eventWhen.startMillis?.let { start ->
+            params["start"] = start.toString()
+            eventWhen.endMillis?.let { params["end"] = it.toString() }
+        }
+        // A missing start is left out on purpose: the policy sees start as a
+        // required field and asks "when?" instead of us inventing a time.
         return match(
             raw,
             Parsed(
                 Action.ADD_CALENDAR_EVENT,
-                body,
-                mapOf("description" to body)
+                title.ifBlank { body },
+                params
             )
         )
+    }
+
+    /** Strip the "calendar event called …" scaffolding and date/time words. */
+    private fun calendarTitle(body: String): String {
+        var title = DateTimeParser.stripWhen(body)
+        title = title.replace(Regex("^(?:a|an|the)\\s+", IGNORE_CASE), "")
+        title = title.replace(
+            Regex(
+                "^(?:calendar\\s+)?(?:event|reminder|appointment|meeting|entry)" +
+                    "\\s+(?:to\\s+)?(?:called|named|titled|for\\s+)?",
+                IGNORE_CASE
+            ),
+            ""
+        )
+        title = title.replace(Regex("^(?:with|for|about|to)\\s+", IGNORE_CASE), "")
+        return title.trim().trimEnd(',', '.', ';', ':').trim()
     }
 
     private fun calculate(raw: String): IntentMatch? {

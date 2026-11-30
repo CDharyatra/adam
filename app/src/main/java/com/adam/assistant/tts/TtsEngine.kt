@@ -3,6 +3,7 @@ package com.adam.assistant.tts
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,19 +56,33 @@ class TtsEngine(private val context: Context) {
             withTimeoutOrNull(30_000L) {
                 suspendCancellableCoroutine<Unit> { cont ->
                     val id = "adam_${System.currentTimeMillis()}"
+                    // Task 7: cancelling the speaking coroutine (Stop, or a new
+                    // capture superseding the reply) must silence the utterance.
+                    // suspendCancellableCoroutine's cancellation only cancels the
+                    // continuation; without this the native TTS kept speaking
+                    // after Stop. Log start/stop/done so playback is observable.
+                    cont.invokeOnCancellation {
+                        try { tts?.stop() } catch (_: Throwable) { }
+                    }
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?): Unit = Unit
+                        override fun onStart(utteranceId: String?) {
+                            Log.i("Adam", "TTS start")
+                        }
                         override fun onDone(utteranceId: String?): Unit {
+                            Log.i("Adam", "TTS done")
                             if (utteranceId == id && cont.isActive) cont.resume(Unit)
                         }
                         @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?): Unit {
+                        override fun onError(utteranceId: String?) {
+                            Log.i("Adam", "TTS error")
                             if (cont.isActive) cont.resume(Unit)
                         }
-                        override fun onError(utteranceId: String?, errorCode: Int): Unit {
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            Log.i("Adam", "TTS error code=$errorCode")
                             if (cont.isActive) cont.resume(Unit)
                         }
-                        override fun onStop(utteranceId: String?, interrupted: Boolean): Unit {
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                            Log.i("Adam", "TTS stop interrupted=$interrupted")
                             if (cont.isActive) cont.resume(Unit)
                         }
                     })
@@ -77,6 +92,10 @@ class TtsEngine(private val context: Context) {
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Stop/supersede cancels this coroutine; that is expected, not an
+            // error. Rethrow so cancellation propagates cleanly.
+            throw e
         } catch (t: Throwable) {
             android.util.Log.e("Adam", "TTS speak failed", t)
         }

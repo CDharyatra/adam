@@ -35,7 +35,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -102,6 +104,17 @@ class AssistantService : LifecycleService() {
     private var lastNotifText = ""
     private var lastNotifTime = 0L
 
+    /**
+     * Single funnel for state changes so every transition is timestamped in
+     * logcat (Task 7 item 1). Logs only when the value actually changes, which
+     * keeps the marker stream readable across rapid Start/Stop cycles.
+     */
+    private fun setState(next: State) {
+        val prev = _state.value
+        if (prev != next) Log.i("Adam", "STATE $prev -> $next")
+        _state.value = next
+    }
+
     private val wakeWords = listOf("hey adam", "ok adam", "adam")
     private val exitPhrases = setOf(
         "stop listening", "goodbye", "bye adam", "exit conversation",
@@ -151,6 +164,7 @@ class AssistantService : LifecycleService() {
                 phoneRegion = region
             ),
             contacts = AndroidContactDirectory(this),
+            appRegistry = AndroidAppRegistry(this),
             phoneRegion = region
         )
         audioCue.init()
@@ -202,7 +216,7 @@ class AssistantService : LifecycleService() {
         try { tts.release() } catch (_: Throwable) { }
         try { llm.release() } catch (_: Throwable) { }
         try { audioCue.release() } catch (_: Throwable) { }
-        _state.value = State.IDLE
+        setState(State.IDLE)
         super.onDestroy()
     }
 
@@ -218,13 +232,16 @@ class AssistantService : LifecycleService() {
     private fun start() {
         // A second Start tap (or a re-delivered intent) must not re-run the
         // installer or spawn a second wake loop.
-        if (started) return
+        if (started) {
+            Log.i("Adam", "START ignored (already started)")
+            return
+        }
         try {
             startForeground(NOTIF_ID, buildNotification("Adam is initialising"))
         } catch (t: Throwable) {
             Log.e("Adam", "startForeground failed", t)
             _running.value = false
-            _state.value = State.ERROR
+            setState(State.ERROR)
             _voiceStatus.value = "Couldn't start background mode: ${t.message}"
             return
         }
@@ -237,7 +254,7 @@ class AssistantService : LifecycleService() {
             // to crash the app right after "dependencies being installed".
             // Fail soft: land in a visible ERROR/IDLE state with a message.
             try {
-                _state.value = State.INITIALISING
+                setState(State.INITIALISING)
                 _voiceStatus.value = "Waking up…"
                 try { tts.init() } catch (t: Throwable) {
                     Log.e("Adam", "TTS init failed (non-fatal)", t)
@@ -247,7 +264,7 @@ class AssistantService : LifecycleService() {
                     Log.e("Adam", "Status announcement failed (non-fatal)", t)
                 }
                 observeDownloads()
-                _state.value = State.DOWNLOADING
+                setState(State.DOWNLOADING)
                 updateNotification("Preparing speech model…")
                 try { sayStatus("Dependencies being installed. Downloading speech model.") } catch (t: Throwable) {
                     Log.e("Adam", "Status announcement failed (non-fatal)", t)
@@ -294,7 +311,7 @@ class AssistantService : LifecycleService() {
                 applyWakeWordPreference()
             } catch (t: Throwable) {
                 Log.e("Adam", "Startup failed", t)
-                _state.value = State.ERROR
+                setState(State.ERROR)
                 _voiceStatus.value = "Startup failed: ${t.message ?: t.javaClass.simpleName}"
                 updateNotification("Startup failed — tap Start Adam to retry")
             }
@@ -318,19 +335,23 @@ class AssistantService : LifecycleService() {
 
     private fun goIdle(notification: String) {
         cancelAllJobs()
-        _state.value = State.IDLE
+        setState(State.IDLE)
         if (_voiceStatus.value.isBlank()) _voiceStatus.value = notification
         updateNotification(notification)
     }
 
     private fun stop() {
+        Log.i("Adam", "STOP requested (started=$started)")
         started = false
         _running.value = false
         startupJob?.cancel(); startupJob = null
         try { llm.downloader.cancel() } catch (_: Throwable) { }
+        // Task 7: a full Stop must silence any in-flight reply, not just drop
+        // its coroutine (cancelling speak() alone leaves the TTS playing).
+        try { tts.stop() } catch (_: Throwable) { }
         cancelAllJobs()
         clearFollowUps()
-        _state.value = State.IDLE
+        setState(State.IDLE)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -341,6 +362,7 @@ class AssistantService : LifecycleService() {
     }
 
     private fun cancelCurrentCommand() {
+        Log.i("Adam", "CANCEL requested (state=${_state.value})")
         coordinator.cancel()
         processJob?.cancel(); processJob = null
         listenJob?.cancel(); listenJob = null
@@ -348,7 +370,7 @@ class AssistantService : LifecycleService() {
         wakeWordJob?.cancel(); wakeWordJob = null
         try { tts.stop() } catch (_: Throwable) { }
         audioCue.bargeIn()
-        _state.value = State.IDLE
+        setState(State.IDLE)
         _voiceStatus.value = "Cancelled."
         updateNotification("Adam is ready")
         if (Preferences.isWakeWordEnabled(this) && stt.isReady) startWakeWordMode()
@@ -409,30 +431,36 @@ class AssistantService : LifecycleService() {
         }
         listenJob?.cancel(); processJob?.cancel()
         listenJob = lifecycleScope.launch {
-            _state.value = State.LISTENING
+            setState(State.LISTENING)
             updateNotification("Listening…")
             try {
                 stt.listen()
                     .catch { e ->
                         Log.e("Adam", "STT error", e)
-                        _state.value = State.ERROR
+                        setState(State.ERROR)
                         tts.speak("Microphone error.")
                     }
-                    .collect { result ->
-                        if (result.isFinal) {
-                            val stale = listenJob
-                            listenJob = null
-                            stale?.cancel()
-                            processJob = lifecycleScope.launch {
-                                handleOneShotResult(result.text)
+                    .filter { it.isFinal }
+                    .firstOrNull()
+                    .let { heard ->
+                        // Keep a handle so Cancel/Stop can still abort the reply,
+                        // but wait here so "ready" is restored only after speaking.
+                        // (The old code cancelled THIS coroutine on the first
+                        // final, so its finally saw isActive == false and never
+                        // restored ready — the service stuck in SPEAKING.)
+                        if (heard != null) {
+                            val reply = lifecycleScope.launch {
+                                handleOneShotResult(heard.text)
                             }
+                            processJob = reply
+                            reply.join()
                         }
                     }
             } finally {
                 if (isActive && Preferences.isWakeWordEnabled(this@AssistantService)) {
                     startWakeWordMode()
                 } else if (isActive) {
-                    _state.value = State.IDLE
+                    setState(State.IDLE)
                     updateNotification("Adam is ready")
                 }
             }
@@ -443,18 +471,18 @@ class AssistantService : LifecycleService() {
         _lastHeard.value = text
         Log.i("Adam", "Heard one-shot input (${text.length} chars)")
         if (text.isBlank()) {
-            _state.value = State.SPEAKING
+            setState(State.SPEAKING)
             _voiceStatus.value = "I didn't hear anything."
             updateNotification("Speaking…")
             tts.speak("I didn't hear anything.")
             return
         }
-        _state.value = State.PROCESSING
+        setState(State.PROCESSING)
         _voiceStatus.value = "Working on it…"
         updateNotification("Working on it…")
         val response = processUtterance(text)
         Log.i("Adam", "Reply ready (${response.length} chars)")
-        _state.value = State.SPEAKING
+        setState(State.SPEAKING)
         _voiceStatus.value = response
         updateNotification("Speaking…")
         tts.speak(response)
@@ -488,7 +516,7 @@ class AssistantService : LifecycleService() {
         wakeWordJob?.cancel(); conversationJob?.cancel()
         listenJob?.cancel(); processJob?.cancel()
         wakeWordJob = lifecycleScope.launch {
-            _state.value = State.WAKEWORD_LISTENING
+            setState(State.WAKEWORD_LISTENING)
             _voiceStatus.value = "Say \"Hey Adam\" to talk…"
             updateNotification("Say \"Hey Adam\" to start…")
             var failures = 0
@@ -515,14 +543,14 @@ class AssistantService : LifecycleService() {
                     } catch (e: Exception) {
                         failures++
                         Log.e("Adam", "Wake-word error ($failures)", e)
-                        _state.value = State.ERROR
+                        setState(State.ERROR)
                         _voiceStatus.value = "Microphone trouble — retrying…"
                         updateNotification("Microphone trouble — retrying…")
                         delay(2000)
                     }
                 }
                 if (failures >= 5 && isActive) {
-                    _state.value = State.IDLE
+                    setState(State.IDLE)
                     _voiceStatus.value = "Microphone unavailable. Tap Start Adam to retry."
                     updateNotification("Microphone unavailable")
                 }
@@ -544,7 +572,7 @@ class AssistantService : LifecycleService() {
                 Log.i("Adam", "Leading with captured text (${pending.length} chars)")
             }
             while (isActive) {
-                _state.value = State.CONVERSATION_LISTENING
+                setState(State.CONVERSATION_LISTENING)
                 _voiceStatus.value = "Listening… speak now."
                 updateNotification("Listening…")
 
@@ -572,13 +600,13 @@ class AssistantService : LifecycleService() {
                 }
 
                 audioCue.commandHeard()
-                _state.value = State.CONVERSATION_PROCESSING
+                setState(State.CONVERSATION_PROCESSING)
                 _voiceStatus.value = "Working on it…"
                 updateNotification("Working on it…")
                 val response = processUtterance(utterance)
                 Log.i("Adam", "Reply ready (${response.length} chars)")
 
-                _state.value = State.CONVERSATION_SPEAKING
+                setState(State.CONVERSATION_SPEAKING)
                 _voiceStatus.value = response
                 updateNotification("Speaking…")
                 val interruption = speakWithBargeIn(response)
@@ -598,7 +626,7 @@ class AssistantService : LifecycleService() {
             if (isActive && Preferences.isWakeWordEnabled(this@AssistantService)) {
                 startWakeWordMode()
             } else if (isActive) {
-                _state.value = State.IDLE
+                setState(State.IDLE)
                 updateNotification("Adam is ready")
             }
         }
@@ -730,11 +758,16 @@ class AssistantService : LifecycleService() {
                 }
                 when (p.state) {
                     ModelDownloader.State.LISTING -> {
-                        _state.value = State.DOWNLOADING
+                        setState(State.DOWNLOADING)
                         updateNotification("Listing $label files…")
                     }
+                    ModelDownloader.State.IMPORTING -> {
+                        setState(State.DOWNLOADING)
+                        val pct = (p.fraction * 100).toInt()
+                        updateNotification("Importing $label locally ($pct%)")
+                    }
                     ModelDownloader.State.DOWNLOADING -> {
-                        _state.value = State.DOWNLOADING
+                        setState(State.DOWNLOADING)
                         val pct = (p.fraction * 100).toInt()
                         val mb = p.downloadedBytes / 1_048_576
                         val totalMb = (p.totalBytes / 1_048_576).coerceAtLeast(1L)

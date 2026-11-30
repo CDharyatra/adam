@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Explicit format chooser for offline model import.
+     A plain list of buttons (instead of AlertDialog#setItems) is used because
+     the Material list-in-dialog path did not render rows on-device when a
+     message was also set. Each button maps to exactly one import format. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:id="@+id/tvImportHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/models_import_hint"
+            android:textSize="13sp"
+            android:textColor="@color/adam_text_dim"
+            android:lineSpacingExtra="2dp"
+            android:layout_marginBottom="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/optVosk"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/models_import_vosk"
+            android:textSize="14sp"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            app:strokeColor="@color/adam_green"
+            app:strokeWidth="1dp"
+            android:textColor="@color/adam_green" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/optSherpa"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/models_import_sherpa"
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            app:strokeColor="@color/adam_green"
+            app:strokeWidth="1dp"
+            android:textColor="@color/adam_green" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/optKws"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/models_import_kws"
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            app:strokeColor="@color/adam_green"
+            app:strokeWidth="1dp"
+            android:textColor="@color/adam_green" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/optLlm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/models_import_llm"
+            android:textSize="14sp"
+            android:layout_marginTop="8dp"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            app:strokeColor="@color/adam_green"
+            app:strokeWidth="1dp"
+            android:textColor="@color/adam_green" />
+    </LinearLayout>
+</ScrollView>
