@@ -1,8 +1,11 @@
 # Adam — Handoff and Device-Test Guide
 
-State as of 2026-11-19. Companion to `ai_implementation_tasks.pdf`.
+State as of 2026-12-09. Companion to `ai_implementation_tasks.pdf`.
 Read the PDF for the exact grading language; this file records what is
 actually implemented, what is verified, and what must be done on a phone.
+
+**Resuming on a different machine? Start with [`AGENTS.md`](AGENTS.md) — it is
+the entry point and tells you exactly where to continue.**
 
 ---
 
@@ -31,9 +34,9 @@ Task 9's real-artifact work can run alongside 8, but do not skip 7/8.
 
 Current verified state on the original machine:
 
-- `:app:testOnlineDebugUnitTest` — **270 tests, 0 failures**
-- `:app:lintOnlineDebug` and `:app:lintOfflineDebug` — **0 errors / 0 fatal**
-- `:app:assembleDebug` and `:app:assembleRelease` — build all four variants
+- `:app:testOnlineDebugUnitTest` — **294 tests, 0 failures**
+- `:app:lintOnlineDebug` — **0 errors / 0 fatal** (59 style warnings)
+- `:app:assembleOnlineDebug` and `:app:assembleOfflineDebug` — both assemble
 - Offline merged manifest has **no INTERNET / ACCESS_NETWORK_STATE**; online keeps them
 - APKs: `app/build/outputs/apk/{online,offline}/{debug,release}/`
 
