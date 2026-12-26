@@ -69,3 +69,17 @@ was opened for 3 s (90 frames, none dropped) without transcribing.
 audio (faint added noise moved one real clip from 0.80 to 0.37; hard cuts often
 score as finished). Real speech with natural pauses is needed before changing
 thresholds. Settings can be overridden in `config.toml` under `[turns]`.
+
+### Live test with the user's voice (headset, 9 turns over two runs)
+
+- No turn was split. Smart Turn held the turn open at five mid-sentence pauses
+  (scores 0.01-0.45).
+- 8 of 9 turns ended as `complete`; one finished question scored 0.28 and waited
+  for the 2 s timeout.
+- Finishing after the pause was detected took 156-291 ms (includes the turn
+  model and STT finalise), on top of about 224 ms of silence.
+- Accuracy is not scored: no reference text. "Open" was twice heard as "Opens",
+  and at least one person's name looks wrong.
+
+This replaces the synthetic-speech concern above for everyday use; thresholds
+are unchanged.
