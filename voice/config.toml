@@ -1,0 +1,23 @@
+# Every stage reads its model from here. Paths are relative to models_dir.
+models_dir = "models"
+
+[vad]
+model = "vad/silero_vad.onnx"
+
+[turn]
+model = "turn/smart-turn-v3.2-cpu.onnx"
+
+[stt]
+dir = "stt"
+threads = 4
+
+[llm]
+server = "llama/llama-server.exe"
+model = "llm/Qwen3.5-4B-Q4_K_M.gguf"
+port = 8137
+context = 8192
+
+[tts]
+model = "tts/kokoro-v1.0.onnx"
+voices = "tts/voices-v1.0.bin"
+voice = "af_heart"

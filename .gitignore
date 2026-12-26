@@ -8,3 +8,10 @@ local.properties
 .cxx/
 captures/
 ai_implementation_tasks.pdf
+
+# voice assistant
+voice/.venv/
+voice/models/
+__pycache__/
+.pytest_cache/
+*.egg-info/
