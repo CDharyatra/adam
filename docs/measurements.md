@@ -1,0 +1,53 @@
+# Measurements
+
+## Milestone 1: each stage alone (2026-12-27)
+
+Laptop: Ryzen 7 5800H, RTX 3060 Laptop 6 GB, 16 GB RAM. All models loaded at
+once. **File-based: no microphone or speaker**, so device and echo-cancel
+delays are not included. 10 runs, `python -m adam_voice.bench`, one test clip
+shipped with the STT model, ten short questions.
+
+| Stage (ms) | p50 | p95 |
+|---|---|---|
+| VAD, one 32 ms frame | 0.2 | 0.2 |
+| Smart Turn (CPU) | 72 | 100 |
+| STT, work per second of audio | 159 | 167 |
+| STT finalise | 187 | 199 |
+| LLM first token | 159 | 386 |
+| LLM first clause | 352 | 514 |
+| TTS first clause (CPU) | 961 | 1529 |
+| **Estimated end of speech to first audio** | **1749** | **2362** |
+
+The estimate is a sum of the rows plus a fixed 200 ms VAD silence wait, run one
+after another. It misses the 1 s target.
+
+- Load time 8.5 s. LLM fully on GPU (33/33 layers).
+- GPU memory 4951 of 6144 MiB in use (1704 MiB before loading).
+- RAM: speech stages 1.3 GiB, llama-server 4.1 GiB working set. Higher than the
+  design's 2-3 GB estimate.
+
+### Where the time goes
+
+TTS. Kokoro on CPU (median of 5, separate script):
+
+| Text | Time to synthesize | Audio |
+|---|---|---|
+| 5 characters | ~300 ms | 0.7 s |
+| 21 characters | ~470 ms | 1.5 s |
+| 65 characters | ~940 ms | 3.2 s |
+
+Thread count (4 to 16) changed this by about 10% at most.
+
+Options, not yet built or measured together:
+1. Short first chunk (about 20 characters): estimate ~1.25 s total.
+2. Overlap STT finalise and the LLM request with the VAD wait (speculative
+   start): saves up to about 200 ms.
+3. Kokoro on the GPU: not measured; needs an extra download and about 1.2 GB of
+   GPU memory is free.
+
+## Old Android Adam (from code, not measured)
+
+It waits for 1.2 s of quiet before decoding starts (`SttEngine.kt`), then
+decodes the whole clip, then speaks after the whole reply exists. So its first
+audio is more than 1.2 s after you stop. Timing it needs the phone and your
+voice.
