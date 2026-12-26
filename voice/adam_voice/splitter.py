@@ -60,8 +60,9 @@ class ClauseSplitter:
         if len(self._text) <= limit:
             return None
         head = self._text[:limit]
-        if cut := max(head.rfind(mark) for mark in ",;:") + 1:
-            return cut
+        marks = [m.end() for m in re.finditer(r"[,;:](?=\s)", self._text[:limit + 1])]
+        if marks:  # only marks followed by a space: not the one in 3:13 or 1,000
+            return marks[-1]
         words = head[:head.rfind(" ") + 1].split()
         while len(words) > 1 and words[-1].lower() in _LINKING:
             words.pop()

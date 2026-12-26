@@ -45,3 +45,10 @@ def test_second_chunk_stays_short_enough_to_synthesize_in_time():
     chunks = split("Sure, place the egg in a pot of cold water, bring it to a boil, then turn off "
                    "the heat and let it sit for about ten minutes before cooling.")
     assert len(chunks[1]) <= 70
+
+
+def test_forced_cut_never_splits_a_time_or_a_number():
+    for text in ("It is currently 3:13 AM on Sunday, December 27th.",
+                 "There are about 1,000,000 people living there today."):
+        chunks = split(text)
+        assert " ".join(chunks) == text, chunks

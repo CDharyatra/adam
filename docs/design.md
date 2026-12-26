@@ -150,6 +150,11 @@ nothing. No shell or file-deletion tool.
 above do not get there. A later step, designed and approved separately after
 milestone 6, would add window, app and UI control.
 
+**Last, after everything else (requested 2026-12-27):** personalisation. Adam
+remembers preferences, corrections, names and custom commands locally and
+adapts its replies. It changes stored data and settings, not its own code or
+model weights. To be designed separately.
+
 ## Fit with the existing repo
 
 New folder `voice/` (Python) on branch `voice-assistant`. The Android app is
