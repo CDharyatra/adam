@@ -51,3 +51,21 @@ It waits for 1.2 s of quiet before decoding starts (`SttEngine.kt`), then
 decodes the whole clip, then speaks after the whole reply exists. So its first
 audio is more than 1.2 s after you stop. Timing it needs the phone and your
 voice.
+
+## Milestone 2: streaming STT, VAD, turn detection (2026-12-27)
+
+`python -m adam_voice.listen`. Tested from audio files; the headset microphone
+was opened for 3 s (90 frames, none dropped) without transcribing.
+
+| Input | Result |
+|---|---|
+| Recorded clip (ships with the STT model) | correct words, shown while "speaking", one turn |
+| Synthetic "What time is it?" and two similar | ended about 0.27 s after speech |
+| Synthetic "Yes." | judged unfinished, ended by the 2 s timeout |
+| Synthetic "I want you to remind me to ⏸ call the bank" | **wrongly split in two** at 0.4, 0.8 and 1.5 s pauses |
+| Two other sentences with a mid-sentence pause | kept whole, but ended by the 2 s timeout |
+
+**Turn detection is not validated.** Smart Turn scores swing widely on artificial
+audio (faint added noise moved one real clip from 0.80 to 0.37; hard cuts often
+score as finished). Real speech with natural pauses is needed before changing
+thresholds. Settings can be overridden in `config.toml` under `[turns]`.

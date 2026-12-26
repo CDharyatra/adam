@@ -8,6 +8,7 @@ dependencies = [
   "sherpa-onnx==2.0.4",
   "kokoro-onnx==0.7.0",
   "psutil>=6",
+  "sounddevice>=0.5",
 ]
 
 [project.optional-dependencies]
