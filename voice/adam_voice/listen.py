@@ -34,6 +34,19 @@ class Listener:
         self._active, self._shown = False, ""
         self.last_speech = 0.0  # perf_counter time of the latest speech frame
 
+    @property
+    def active(self) -> bool:
+        """A turn is in progress."""
+        return self._active
+
+    @property
+    def barging(self) -> bool:
+        return self._detector.barging
+
+    @barging.setter
+    def barging(self, value: bool) -> None:
+        self._detector.barging = value
+
     def reset(self) -> None:
         self._active = False
         self._detector.reset()

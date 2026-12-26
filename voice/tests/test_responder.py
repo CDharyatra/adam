@@ -68,3 +68,25 @@ def test_cancel_stops_further_audio():
     r.wait()
     assert player.started == ["One."]
     assert r.history[-1] == {"role": "assistant", "content": "One."}
+
+
+def test_question_cut_off_before_any_audio_is_joined_with_what_follows():
+    import threading
+    release, asked = threading.Event(), []
+
+    def stream(messages):
+        asked.append(messages[-1]["content"])
+        if len(asked) == 1:
+            release.wait(2)
+        yield "Fine."
+
+    responder = Responder(stream, synthesize, InstantPlayer())
+    responder.respond("remind me to")
+    while not asked:
+        pass
+    responder.cancel()
+    release.set()
+    responder.respond("call the bank")
+    responder.wait()
+    assert asked[-1] == "remind me to call the bank"
+    assert responder.history[0]["content"] == "remind me to call the bank"

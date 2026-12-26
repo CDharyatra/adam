@@ -31,6 +31,7 @@ class Responder:
         self._generation = 0
         self._worker: threading.Thread | None = None
         self.history: list[dict] = []
+        self.unanswered: str | None = None  # cut off before anything was said
         self.marks: dict[str, float] = {}  # perf_counter times for the last reply
 
     @property
@@ -41,6 +42,8 @@ class Responder:
         self.cancel()
         self.wait()
         self._player.started.clear()
+        if self.unanswered:
+            text, self.unanswered = f"{self.unanswered} {text}", None
         self.marks = {"start": time.perf_counter()}
         self._worker = threading.Thread(target=self._run, args=(text, self._generation), daemon=True)
         self._worker.start()
@@ -92,6 +95,8 @@ class Responder:
             self.history += [{"role": "user", "content": text},
                              {"role": "assistant", "content": heard}]
             del self.history[:-self._keep]
+        elif generation != self._generation:
+            self.unanswered = text
 
     def _say(self, chunk: str, generation: int) -> None:
         try:

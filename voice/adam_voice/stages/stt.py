@@ -33,7 +33,9 @@ class NemotronStt:
 
     def finish(self) -> str:
         # The model needs trailing audio to emit the last words of a chunk.
-        self._stream.accept_waveform(16000, np.zeros(16000, np.float32))
+        text = self.feed(np.zeros(16000, np.float32))
+        if not text.strip():  # a single short word needs more; only then pay for it
+            self.feed(np.zeros(19200, np.float32))
         self._stream.input_finished()
         while self._recognizer.is_ready(self._stream):
             self._recognizer.decode_stream(self._stream)

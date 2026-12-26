@@ -78,3 +78,10 @@ def test_unfinished_verdict_is_reconsidered_after_one_second():
     d = detector(0.1, 0.9)
     index, end = run(d, [(0.9, 20), (0.0, 80)])[1]
     assert end.reason == "complete" and index == 20 + 32 - 1 and len(d.calls) == 2  # 1.02 s
+
+
+def test_barging_needs_longer_speech_to_start_a_turn():
+    d = detector(barge_onset_frames=8)
+    d.barging = True
+    assert run(d, [(0.9, 7), (0.0, 5)]) == []
+    assert kinds(run(d, [(0.9, 8)])) == ["Start"]

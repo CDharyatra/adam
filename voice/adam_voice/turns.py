@@ -16,6 +16,7 @@ class TurnSettings:
     enter: float = 0.5        # VAD probability that counts as speech starting
     exit: float = 0.35        # and below which it counts as silence
     onset_frames: int = 3     # consecutive speech frames needed (about 100 ms)
+    barge_onset_frames: int = 8  # more while Adam is speaking (about 250 ms)
     preroll_s: float = 0.32   # audio kept from before the onset
     pause_s: float = 0.2      # silence before asking the turn model
     recheck_s: float = 1.0    # and ask once more if it said unfinished
@@ -39,7 +40,9 @@ class TurnDetector:
         self._probability = turn_probability
         self._s = settings
         self._preroll: deque[np.ndarray] = deque(
-            maxlen=round(settings.preroll_s / FRAME_S) + settings.onset_frames)
+            maxlen=round(settings.preroll_s / FRAME_S)
+            + max(settings.onset_frames, settings.barge_onset_frames))
+        self.barging = False
         self.reset()
 
     def reset(self) -> None:
@@ -53,9 +56,10 @@ class TurnDetector:
         if self._audio is None:
             self._preroll.append(frame)
             self._onset = self._onset + 1 if speech >= s.enter else 0
-            if self._onset < s.onset_frames:
+            needed = s.barge_onset_frames if self.barging else s.onset_frames
+            if self._onset < needed:
                 return None
-            self._audio = list(self._preroll)
+            self._audio = list(self._preroll)[-(round(s.preroll_s / FRAME_S) + needed):]
             return Start(np.concatenate(self._audio))
 
         self._audio.append(frame)

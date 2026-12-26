@@ -15,6 +15,8 @@ class Player:
         self._lock = threading.Lock()
         self._chunks: deque[list] = deque()  # [samples, position, text]
         self.started: list[str] = []         # texts that reached the speaker
+        self.tap = None                      # given every block as it is played
+        self._paused = False
 
     def play(self, samples: np.ndarray, text: str) -> None:
         with self._lock:
@@ -23,6 +25,13 @@ class Player:
     def flush(self) -> None:
         with self._lock:
             self._chunks.clear()
+            self._paused = False
+
+    def pause(self) -> None:
+        self._paused = True
+
+    def resume(self) -> None:
+        self._paused = False
 
     @property
     def idle(self) -> bool:
@@ -33,7 +42,7 @@ class Player:
         out[:] = 0
         n = 0
         with self._lock:
-            while n < len(out) and self._chunks:
+            while n < len(out) and self._chunks and not self._paused:
                 chunk = self._chunks[0]
                 samples, position, text = chunk
                 if position == 0:
@@ -44,6 +53,8 @@ class Player:
                 chunk[1] += take
                 if chunk[1] >= len(samples):
                     self._chunks.popleft()
+        if self.tap:
+            self.tap(out)
 
 
 class Speaker(Player):
@@ -53,9 +64,11 @@ class Speaker(Player):
         import sounddevice as sd
 
         api = next((a for a in sd.query_hostapis() if a["name"] == "Windows WASAPI"), None)
+        device = api["default_output_device"] if api else None
+        self.name = sd.query_devices(device, "output")["name"]
         self._stream = sd.OutputStream(
             samplerate=RATE, channels=1, dtype="float32", latency="low",
-            device=api["default_output_device"] if api else None,
+            device=device,
             extra_settings=sd.WasapiSettings(auto_convert=True) if api else None,
             callback=lambda out, *_: self.fill(out[:, 0]))
         self._stream.start()

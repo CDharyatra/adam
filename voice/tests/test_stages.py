@@ -3,8 +3,8 @@ import wave
 import numpy as np
 import pytest
 
-from adam_voice.audio import read_wav
-from adam_voice.config import load_config
+from adam_voice.audio import read_wav, resample
+from adam_voice.config import MissingModel, load_config
 from adam_voice.setup import ROOT
 
 
@@ -86,3 +86,22 @@ def test_first_word_survives_speech_that_starts_at_once(stt, phrase, first):
     audio = resample(*KokoroTts(model, voices, config["tts"]["voice"]).synthesize(phrase))
     audio = audio[np.flatnonzero(np.abs(audio) > 0.01)[0]:]  # no leading silence
     assert transcribe(stt, audio).lower().startswith(first)
+
+
+def test_a_single_short_word_is_not_lost():
+    from adam_voice.stages.stt import NemotronStt
+    from adam_voice.stages.tts import KokoroTts
+
+    config = load_config(ROOT / "config.toml")
+    tts_cfg = config["tts"]
+    try:
+        stt_dir, model, voices = config.require(
+            config["stt"]["dir"], tts_cfg["model"], tts_cfg["voices"])
+    except MissingModel:
+        pytest.skip("models not downloaded")
+    tts, stt = KokoroTts(model, voices, "af_bella"), NemotronStt(stt_dir, 4)
+    for word in ("No.", "Wait."):
+        samples, rate = tts.synthesize(word)
+        stt.start()
+        stt.feed(resample(samples, rate, 16000))
+        assert stt.finish(), word

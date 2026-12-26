@@ -105,3 +105,19 @@ Fixed on the way:
 
 Not tried yet: finalising the transcript during the silence wait, and Kokoro on
 the GPU.
+
+## Milestone 4: barge-in and echo cancellation (2026-12-27)
+
+Simulated: real VAD, turn model, recogniser, speech output and canceller, with a
+scripted language model, synthetic voices and a mathematical echo (40 ms delay).
+Not yet tried with a real voice.
+
+- Echo of synthetic speech reduced 40-55 dB; white noise about 15 dB.
+- Echo only, at 0.3 and 1.0 level: no false interruption. Without the canceller
+  Adam interrupted itself.
+- Interrupting with a sentence: paused 0.38-0.48 s after the voice began,
+  cancelled after 0.6-1.3 s.
+- Headset case (no echo) with the canceller on: 4 of 5 interruptions were
+  missed. With it off: 4 of 4 worked. Hence `--echo auto`.
+- Speaker case, a lone "Stop": caught 1 time in 3 in the last run. Longer
+  phrases were caught. Saying it again works because Adam has paused.

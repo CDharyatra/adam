@@ -7,39 +7,15 @@ import tempfile
 from pathlib import Path
 
 from .config import MissingModel, load_config
-from .listen import Final, build_listener, show
+from .conversation import converse
+from .echo import EchoCanceller, needs_echo_cancel
+from .listen import build_listener, show
 from .mic import MicError, Microphone
 from .responder import Responder
 from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
-
-TAIL_FRAMES = 10  # about 0.3 s after playback, so Adam does not hear its own tail
-
-
-def converse(frames, listener, responder, on_event, on_reply_done) -> None:
-    """Half-duplex loop: the microphone is ignored while Adam speaks."""
-    tail, speaking = 0, False
-    for frame in frames:
-        if speaking:
-            if responder.busy:
-                tail = TAIL_FRAMES
-                continue
-            if tail > 0:
-                tail -= 1
-                if tail:
-                    continue
-                listener.reset()
-                speaking = False
-                on_reply_done()
-                continue
-        if event := listener.feed(frame):
-            on_event(event)
-            if isinstance(event, Final):
-                responder.respond(event.text)
-                speaking, tail = True, TAIL_FRAMES
-
 
 def timing(marks: dict, start: float, label: str) -> str:
     if "first_audio" not in marks:
@@ -54,6 +30,10 @@ def main(argv=None) -> int:
     parser.add_argument("--text", action="append", help="say this instead of using the microphone")
     parser.add_argument("--mute", action="store_true", help="do not play audio")
     parser.add_argument("--device", type=int, help="input device number")
+    parser.add_argument("--no-barge", action="store_true",
+                        help="ignore the microphone while Adam speaks")
+    parser.add_argument("--echo", choices=("auto", "on", "off"), default="auto",
+                        help="echo cancellation (auto: off when the output is a headset)")
     args = parser.parse_args(argv)
     server = None
     try:
@@ -87,9 +67,19 @@ def main(argv=None) -> int:
                 return 0
             with Microphone(args.device) as mic:
                 print(f"Listening on: {mic.name}. Ctrl+C to stop. Nothing is saved.")
-                converse(mic, listener, responder, show,
+                frames = mic
+                if not args.mute:
+                    cancel = needs_echo_cancel(args.echo, player.name)
+                    print(f"Speaking on: {player.name}. "
+                          f"Echo cancellation {'on' if cancel else 'off'}.")
+                    if cancel:
+                        canceller = EchoCanceller()
+                        player.tap = canceller.reference
+                        frames = map(canceller.clean, mic)
+                converse(frames, listener, responder, player, show,
                          lambda: print(timing(responder.marks, listener.last_speech,
-                                              "you stopped")))
+                                              "you stopped")),
+                         barge=not (args.no_barge or args.mute))
     except KeyboardInterrupt:
         print()
     except (MicError, MissingModel, LlmError) as e:
