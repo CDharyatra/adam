@@ -43,7 +43,7 @@ class Listener:
         self.active, self.resets = False, self.resets + 1
 
 
-def run(script, frames=80, speaking=None, barge=True):
+def run(script, frames=80, speaking=None, barge=True, **extra):
     """Frame 0 asks a question; Adam starts saying `speaking` straight after."""
     player = Player()
     responder, listener = Responder(player), Listener({0: (False, Final("question", "complete")), **script})
@@ -55,7 +55,7 @@ def run(script, frames=80, speaking=None, barge=True):
                 player.started.append(speaking)
             yield i
 
-    converse(feed(), listener, responder, player, events.append, lambda: None, barge)
+    converse(feed(), listener, responder, player, events.append, lambda at: None, barge, **extra)
     return player, responder, listener, events
 
 
@@ -115,3 +115,44 @@ def test_first_half_second_of_playback_cannot_be_interrupted():
 def test_without_barge_in_the_microphone_is_ignored_while_speaking():
     _, _, listener, _ = run({}, speaking="Tokyo.", barge=False)
     assert listener.heard == [0]
+
+
+def test_stop_missed_by_the_cleaned_audio_is_found_in_the_raw_audio():
+    _, responder, _, _ = run({LATE: (True, None), LATE + 4: (False, None)},
+                             speaking="Tokyo is huge.", recheck=lambda: "is huge stop")
+    assert responder.cancels == 1 and responder.asked == ["question"]
+
+
+def test_a_stop_that_adam_said_itself_does_not_count():
+    player, responder, _, _ = run({LATE: (True, None), LATE + 4: (False, None)},
+                                  speaking="The train does not stop here.",
+                                  recheck=lambda: "does not stop here")
+    assert responder.cancels == 0 and player.log == ["pause", "resume"]
+
+
+def test_stop_with_a_few_extra_words_gets_no_reply():
+    for words in ("No stop.", "Adam, stop please."):
+        _, responder, _, _ = run({LATE: (True, None), LATE + 3: (False, Final(words, "complete"))},
+                                 speaking="A long story follows.")
+        assert responder.cancels == 1 and responder.asked == ["question"], words
+
+
+def test_the_key_stops_the_reply():
+    presses = iter([False] * LATE + [True])
+    _, responder, _, _ = run({}, speaking="Tokyo.", key_pressed=lambda: next(presses, False))
+    assert responder.cancels == 1 and not responder.busy
+
+
+def test_reply_done_reports_when_the_question_ended():
+    player = Player()
+    responder, listener, seen = Responder(player), Listener({0: (False, Final("q", "complete"))}), []
+    listener.last_speech = 12.5
+
+    def frames():
+        yield 0
+        listener.last_speech = 99.0  # later sounds must not move the reference point
+        responder.busy = False
+        yield 1
+
+    converse(frames(), listener, responder, player, lambda e: None, seen.append)
+    assert seen == [12.5]

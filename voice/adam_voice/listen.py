@@ -47,6 +47,12 @@ class Listener:
     def barging(self, value: bool) -> None:
         self._detector.barging = value
 
+    def transcribe(self, audio: np.ndarray) -> str:
+        """One-off transcript of a clip. Only between turns: it restarts the recogniser."""
+        self._stt.start()
+        self._stt.feed(audio)
+        return self._stt.finish()
+
     def reset(self) -> None:
         self._active = False
         self._detector.reset()

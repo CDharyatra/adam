@@ -12,7 +12,8 @@ GRACE_FRAMES = round(0.5 / FRAME_S)     # playback cannot be interrupted while A
 MAX_PAUSE_FRAMES = round(1.5 / FRAME_S)  # speech with no words for this long is noise
 BACKCHANNEL = {"mm", "mhm", "mmhmm", "hmm", "uh", "um", "ah", "oh",
                "yeah", "yes", "okay", "ok", "right", "sure"}
-STOP = {"stop", "wait", "quiet", "enough", "stop it", "stop talking", "adam stop", "shut up"}
+STOP = {"stop", "wait", "quiet", "enough", "shut"}
+AROUND_STOP = {"no", "please", "adam", "it", "talking", "okay", "now", "up"}
 
 
 def words(text: str) -> str:
@@ -27,20 +28,44 @@ def interrupts(heard: str, spoken: list[str]) -> bool:
     return f" {said} " not in f" {words(' '.join(spoken))} "
 
 
-def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True) -> None:
+def is_stop(heard: str) -> bool:
+    """"Stop", "no stop", "Adam stop please": end the reply and say nothing more."""
+    said = set(words(heard).split())
+    return bool(said & STOP) and said <= STOP | AROUND_STOP
+
+
+def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
+             recheck=lambda: "", key_pressed=lambda: False) -> None:
+    """recheck: transcript of the latest raw audio. key_pressed: the stop key."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
+    asked_at = 0.0
 
     def answer(event: Final) -> None:
-        nonlocal speaking, playing, tail
-        if words(event.text) in STOP:
+        nonlocal speaking, playing, tail, asked_at
+        if is_stop(event.text):
             responder.unanswered = None
             return
+        asked_at = listener.last_speech
         responder.respond(event.text)
         speaking, playing, tail = True, 0, TAIL_FRAMES
 
+    def silence() -> None:
+        nonlocal speaking, paused
+        responder.cancel()  # flushes playback, so any pause is over too
+        responder.unanswered = None
+        speaking = paused = False
+
+    def missed_stop() -> bool:
+        said = set(words(recheck()).split())
+        return bool(said & STOP - set(words(" ".join(player.started)).split()))
+
     for frame in frames:
+        if key_pressed() and speaking:
+            silence()
+            listener.reset()
+            continue
         if speaking and not paused and not responder.busy and not (barge and listener.active):
             if not barge:
                 tail -= 1
@@ -48,7 +73,7 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
                     continue
                 listener.reset()
             speaking = False
-            on_reply_done()
+            on_reply_done(asked_at)
             if not barge:
                 continue
         if not speaking:
@@ -80,8 +105,14 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             held += 1
             if held >= MAX_PAUSE_FRAMES:
                 listener.reset()
+                if missed_stop():
+                    silence()
+                else:
+                    player.resume()
+                    paused = False
+        elif paused:
+            if not event and missed_stop():
+                silence()
+            else:
                 player.resume()
                 paused = False
-        elif paused:
-            player.resume()
-            paused = False

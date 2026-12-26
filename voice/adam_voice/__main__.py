@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import msvcrt
 import tempfile
+from collections import deque
 from pathlib import Path
+
+import numpy as np
 
 from .config import MissingModel, load_config
 from .conversation import converse
@@ -16,6 +20,22 @@ from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
+
+RAW_FRAMES = 70  # about 2 s of unprocessed microphone, for a missed "stop"
+
+
+def enter_pressed() -> bool:
+    pressed = False
+    while msvcrt.kbhit():
+        pressed = msvcrt.getwch() in "\r " or pressed
+    return pressed
+
+
+def keeping(frames, recent: deque):
+    for frame in frames:
+        recent.append(frame)
+        yield frame
+
 
 def timing(marks: dict, start: float, label: str) -> str:
     if "first_audio" not in marks:
@@ -67,7 +87,9 @@ def main(argv=None) -> int:
                 return 0
             with Microphone(args.device) as mic:
                 print(f"Listening on: {mic.name}. Ctrl+C to stop. Nothing is saved.")
-                frames = mic
+                print("Press Enter or Space to cut Adam off.")
+                recent = deque(maxlen=RAW_FRAMES)
+                frames = keeping(mic, recent)
                 if not args.mute:
                     cancel = needs_echo_cancel(args.echo, player.name)
                     print(f"Speaking on: {player.name}. "
@@ -75,11 +97,12 @@ def main(argv=None) -> int:
                     if cancel:
                         canceller = EchoCanceller()
                         player.tap = canceller.reference
-                        frames = map(canceller.clean, mic)
+                        frames = map(canceller.clean, frames)
                 converse(frames, listener, responder, player, show,
-                         lambda: print(timing(responder.marks, listener.last_speech,
-                                              "you stopped")),
-                         barge=not (args.no_barge or args.mute))
+                         lambda at: print(timing(responder.marks, at, "you stopped")),
+                         barge=not (args.no_barge or args.mute),
+                         recheck=lambda: listener.transcribe(np.concatenate(recent)),
+                         key_pressed=enter_pressed)
     except KeyboardInterrupt:
         print()
     except (MicError, MissingModel, LlmError) as e:

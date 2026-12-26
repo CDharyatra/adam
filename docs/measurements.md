@@ -121,3 +121,14 @@ Not yet tried with a real voice.
   missed. With it off: 4 of 4 worked. Hence `--echo auto`.
 - Speaker case, a lone "Stop": caught 1 time in 3 in the last run. Longer
   phrases were caught. Saying it again works because Adam has paused.
+
+### After the first live try (2026-12-27)
+
+The user reported that a spoken "Stop" did not stop Adam; a full sentence did.
+Added: a stop word is also looked for in the raw microphone audio when the
+cleaned audio gives nothing, and Enter or Space stops the reply.
+
+Simulated "Stop" caught, three synthetic voices twice each, by echo level:
+0.02: 6/6, 0.1: 5/6, 0.3: 5/6, 1.0: 1/6 (before: 4/6 at the first three).
+No false interruption from echo alone. Turning the canceller off instead caught
+6/6 but Adam interrupted itself, even at 0.02.
