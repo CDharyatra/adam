@@ -74,3 +74,15 @@ def test_tts_output_is_understood_by_stt(stt):
     assert len(samples) / rate > 0.5
     text = transcribe(stt, resample(samples, rate)).lower()
     assert "seven" in text or "7" in text
+
+
+@models
+@pytest.mark.parametrize("phrase, first", [("Who wrote Romeo and Juliet?", "who"), ("Open Spotify.", "open"),
+                                           ("What time is it?", "what")])
+def test_first_word_survives_speech_that_starts_at_once(stt, phrase, first):
+    from adam_voice.audio import resample
+    from adam_voice.stages.tts import KokoroTts
+    model, voices = config.require(config["tts"]["model"], config["tts"]["voices"])
+    audio = resample(*KokoroTts(model, voices, config["tts"]["voice"]).synthesize(phrase))
+    audio = audio[np.flatnonzero(np.abs(audio) > 0.01)[0]:]  # no leading silence
+    assert transcribe(stt, audio).lower().startswith(first)

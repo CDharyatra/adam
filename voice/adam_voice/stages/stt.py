@@ -22,6 +22,8 @@ class NemotronStt:
 
     def start(self) -> None:
         self._stream = self._recognizer.create_stream()
+        # Without silence in front, the model drops the first word.
+        self._stream.accept_waveform(16000, np.zeros(6400, np.float32))
 
     def feed(self, frame: np.ndarray) -> str:
         self._stream.accept_waveform(16000, frame)

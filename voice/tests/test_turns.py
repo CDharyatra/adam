@@ -72,3 +72,9 @@ def test_endless_speech_hits_the_cap_and_detector_recovers():
     events = run(d, [(0.9, 40)])
     assert kinds(events)[:2] == ["Start", "End"] and events[1][1].reason == "max"
     assert kinds(run(d, [(0.0, 40), (0.9, 5), (0.0, 20)]))[-1] == "End"
+
+
+def test_unfinished_verdict_is_reconsidered_after_one_second():
+    d = detector(0.1, 0.9)
+    index, end = run(d, [(0.9, 20), (0.0, 80)])[1]
+    assert end.reason == "complete" and index == 20 + 32 - 1 and len(d.calls) == 2  # 1.02 s

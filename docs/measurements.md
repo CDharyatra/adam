@@ -83,3 +83,25 @@ thresholds. Settings can be overridden in `config.toml` under `[turns]`.
 
 This replaces the synthetic-speech concern above for everyday use; thresholds
 are unchanged.
+
+## Milestone 3: streaming replies (2026-12-27)
+
+Synthetic questions fed at real speed through VAD, turn detection, STT, LLM and
+TTS together; playback timed without a device (add the sound card's delay).
+
+| End of speech to first audio | |
+|---|---|
+| median of 8 | **1.57 s** |
+| worst of 8 | 1.87 s |
+
+The 1 s target is not met. Roughly: silence wait 0.22 s, turn model and STT
+finalise 0.26 s, then LLM first chunk and CPU speech synthesis for the rest.
+Typed requests (no listening stages) start speaking after 0.8-1.2 s.
+
+Fixed on the way:
+- The recogniser lost the first word unless some silence preceded it (8 of 8
+  phrases); it is now given 0.4 s.
+- Up to 1 s of silence between chunks: the second chunk is now kept short.
+
+Not tried yet: finalising the transcript during the silence wait, and Kokoro on
+the GPU.

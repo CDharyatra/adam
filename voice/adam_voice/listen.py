@@ -32,9 +32,18 @@ class Listener:
     def __init__(self, vad, detector: TurnDetector, stt):
         self._vad, self._detector, self._stt = vad, detector, stt
         self._active, self._shown = False, ""
+        self.last_speech = 0.0  # perf_counter time of the latest speech frame
+
+    def reset(self) -> None:
+        self._active = False
+        self._detector.reset()
+        self._vad.reset()
 
     def feed(self, frame: np.ndarray) -> Partial | Final | None:
-        event = self._detector.feed(frame, self._vad.feed(frame))
+        speech = self._vad.feed(frame)
+        if speech >= 0.5:
+            self.last_speech = time.perf_counter()
+        event = self._detector.feed(frame, speech)
         if isinstance(event, Start):
             self._active, self._shown = True, ""
             self._stt.start()

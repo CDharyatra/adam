@@ -139,11 +139,16 @@ TTS on GPU, the 2B model. Every turn logs a per-stage timeline.
 | Notes and memory | "remember that…", "what did I note?" | to delete |
 | Open app or website (allowlist) | "open Spotify" | no |
 | Volume and media keys | "pause the music" | no |
+| WhatsApp and email drafts (added 2026-12-27) | "message Sam saying hi" | repeats the name back; you press Send |
 
 Consent follows Adam's existing rules: it is bound to the exact action and
 arguments, expires, is cleared by interruption or cancel, and "yes, but don't"
 is not a yes. Tool arguments are schema-validated; anything malformed does
 nothing. No shell or file-deletion tool.
+
+**Long-term goal (2026-12-27):** control the whole laptop by voice. The tools
+above do not get there. A later step, designed and approved separately after
+milestone 6, would add window, app and UI control.
 
 ## Fit with the existing repo
 

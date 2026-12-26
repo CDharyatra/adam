@@ -18,6 +18,7 @@ class TurnSettings:
     onset_frames: int = 3     # consecutive speech frames needed (about 100 ms)
     preroll_s: float = 0.32   # audio kept from before the onset
     pause_s: float = 0.2      # silence before asking the turn model
+    recheck_s: float = 1.0    # and ask once more if it said unfinished
     complete: float = 0.5     # turn model probability that means "finished"
     timeout_s: float = 2.0    # silence that ends the turn regardless
     max_turn_s: float = 30.0
@@ -45,7 +46,7 @@ class TurnDetector:
         self._preroll.clear()
         self._audio: list[np.ndarray] | None = None  # None: not in a turn
         self._onset = self._silent = 0
-        self._asked = False
+        self._asked = 0
 
     def feed(self, frame: np.ndarray, speech: float) -> Start | End | None:
         s = self._s
@@ -59,7 +60,7 @@ class TurnDetector:
 
         self._audio.append(frame)
         if speech >= s.exit:
-            self._silent, self._asked = 0, False
+            self._silent, self._asked = 0, 0
         else:
             self._silent += 1
         if len(self._audio) * FRAME_S >= s.max_turn_s:
@@ -67,8 +68,9 @@ class TurnDetector:
         silence = self._silent * FRAME_S
         if silence >= s.timeout_s:
             return self._end("timeout")
-        if silence >= s.pause_s and not self._asked:
-            self._asked = True  # once per pause
+        checks = (s.pause_s, s.recheck_s)  # each once per pause
+        if self._asked < len(checks) and silence >= checks[self._asked]:
+            self._asked += 1
             if self._probability(np.concatenate(self._audio)) > s.complete:
                 return self._end("complete")
         return None
