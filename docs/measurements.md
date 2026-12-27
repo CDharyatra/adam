@@ -132,3 +132,13 @@ Simulated "Stop" caught, three synthetic voices twice each, by echo level:
 0.02: 6/6, 0.1: 5/6, 0.3: 5/6, 1.0: 1/6 (before: 4/6 at the first three).
 No false interruption from echo alone. Turning the canceller off instead caught
 6/6 but Adam interrupted itself, even at 0.02.
+
+## Quick "stop" on a headset (user's `--debug` run, 2026-12-27)
+
+The user's mic showed two 192 ms bursts while Adam spoke that never paused it:
+barge-in needed 256 ms of speech, a guard against Adam hearing itself. With
+echo cancellation off (headset) it now needs the same 96 ms as normal
+listening. Synthetic replay: "Stop" caught 11/12 at normal and quiet volume
+(unchanged; the miss is the recogniser returning no words for a fast "Stop").
+The synthetic words are longer than 256 ms, so only a unit test covers the
+short burst. Speakers keep the 256 ms guard. Not yet retested by voice.

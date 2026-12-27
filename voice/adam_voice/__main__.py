@@ -100,6 +100,8 @@ def main(argv=None) -> int:
                         canceller = EchoCanceller()
                         player.tap = canceller.reference
                         frames = map(canceller.clean, frames)
+                    elif listener:
+                        listener.no_echo()
                 converse(frames, listener, responder, player, show,
                          lambda at: print(timing(responder.marks, at, "you stopped")),
                          barge=not (args.no_barge or args.mute),

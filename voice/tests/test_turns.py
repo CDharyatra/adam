@@ -85,3 +85,9 @@ def test_barging_needs_longer_speech_to_start_a_turn():
     d.barging = True
     assert run(d, [(0.9, 7), (0.0, 5)]) == []
     assert kinds(run(d, [(0.9, 8)])) == ["Start"]
+
+
+def test_without_speaker_echo_a_quick_word_is_enough_to_barge_in():
+    d = detector(barge_onset_frames=8)
+    d.barging, d.echo = True, False
+    assert kinds(run(d, [(0.9, 6)])) == ["Start"]  # a 192 ms "stop"

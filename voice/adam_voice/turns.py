@@ -43,6 +43,7 @@ class TurnDetector:
             maxlen=round(settings.preroll_s / FRAME_S)
             + max(settings.onset_frames, settings.barge_onset_frames))
         self.barging = False
+        self.echo = True  # Adam's voice may reach the microphone
         self.reset()
 
     def reset(self) -> None:
@@ -56,7 +57,7 @@ class TurnDetector:
         if self._audio is None:
             self._preroll.append(frame)
             self._onset = self._onset + 1 if speech >= s.enter else 0
-            needed = s.barge_onset_frames if self.barging else s.onset_frames
+            needed = s.barge_onset_frames if self.barging and self.echo else s.onset_frames
             if self._onset < needed:
                 return None
             self._audio = list(self._preroll)[-(round(s.preroll_s / FRAME_S) + needed):]

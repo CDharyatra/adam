@@ -48,6 +48,10 @@ class Listener:
     def barging(self, value: bool) -> None:
         self._detector.barging = value
 
+    def no_echo(self) -> None:
+        """Adam cannot hear itself (headset): interrupt as readily as when listening."""
+        self._detector.echo = False
+
     def transcribe(self, audio: np.ndarray) -> str:
         """One-off transcript of a clip. Only between turns: it restarts the recogniser."""
         self._stt.start()

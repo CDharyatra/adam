@@ -15,7 +15,8 @@ MAX_PAUSE_FRAMES = round(1.5 / FRAME_S)  # speech with no words for this long is
 BACKCHANNEL = {"mm", "mhm", "mmhmm", "hmm", "uh", "um", "ah", "oh",
                "yeah", "yes", "okay", "ok", "right", "sure"}
 STOP = {"stop", "wait", "quiet", "enough", "shut"}
-AROUND_STOP = {"no", "please", "adam", "it", "talking", "okay", "now", "up"}
+AROUND_STOP = {"no", "please", "adam", "it", "talking", "okay", "now", "up",
+               "i", "want", "you", "to", "told", "can"}
 
 
 def words(text: str) -> str:

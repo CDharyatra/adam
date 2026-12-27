@@ -1,6 +1,6 @@
 import numpy as np
 
-from adam_voice.conversation import GRACE_FRAMES, MAX_PAUSE_FRAMES, converse
+from adam_voice.conversation import GRACE_FRAMES, MAX_PAUSE_FRAMES, converse, is_stop
 from adam_voice.listen import Final, Partial
 
 
@@ -190,3 +190,10 @@ def test_debug_notes_show_what_was_picked_up_while_speaking():
              recheck=lambda: "", note=notes.append)
     assert notes[0].startswith("speech 96 ms, loudness 0.25")
     assert "paused" in notes[1] and "second look heard nothing" in notes[2]
+
+
+def test_asking_to_stop_in_a_sentence_also_gets_no_reply():
+    for said in ("I want you to stop now.", "I told you to stop.", "Can you stop?"):
+        assert is_stop(said), said
+    for said in ("Stop the timer.", "I want to know where the train stops.", "I want you to."):
+        assert not is_stop(said), said
