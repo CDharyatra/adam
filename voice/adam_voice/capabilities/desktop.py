@@ -195,7 +195,8 @@ def capabilities(context) -> list[Capability]:
         Capability("open", "Open an application or website, on the device the user is speaking "
                    "to unless they name the other.", open_app,
                    {"name": {"type": "string", "description":
-                             f"on the laptop one of: {', '.join(apps)}; on the phone any app"}},
+                             "the app or website exactly as the user named it; never put a "
+                             f"different one. The laptop can open: {', '.join(apps)}"}},
                    ("name",), check=named),
         Capability("check_open", "Look whether an app or website is open right now. Use it for "
                    "every question about that: earlier answers are out of date.", check_open,

@@ -72,6 +72,7 @@ class Capability:
     devices: tuple[str, ...] = ("laptop",)
     # the user's words -> arguments to run this with, when the model must not decide
     intercept: Callable[[str], list[dict]] | None = None
+    hidden: bool = False  # only reached through intercept; the model is not offered it
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
@@ -97,7 +98,7 @@ class Toolbox:
         self._log = log
 
     def specs(self) -> list[dict]:
-        return [c.spec() for c in self._tools.values()]
+        return [c.spec() for c in self._tools.values() if not c.hidden]
 
     def intercept(self, said: str) -> list[ToolCall]:
         """Questions that are answered by looking, whatever the model would have said."""

@@ -23,7 +23,7 @@ NO_TOOLS = (
     "timer, send a message, play media), say you cannot do that yet and never claim it was done."
 )
 TOOLS = (
-    "You act on the laptop only through the tools. Call a tool only when the user asks for that "
+    "You act on the user's laptop and phone only through the tools. Call a tool only when the user asks for that "
     "action; if a needed detail is missing, ask for it. Never claim you did something without "
     "calling a tool for it. To do several things, call several tools at once. "
     "You cannot send messages or email yet."
@@ -172,7 +172,7 @@ class Responder:
         now = (f"{local:%A %d %B %Y, %H:%M}, local time on this laptop "
                f"({local.tzname()}, UTC{offset[:3]}:{offset[3:]})")
         rules = TOOLS if self._toolbox else NO_TOOLS
-        messages = [{"role": "system", "content": f"{SYSTEM}{rules} It is now {now}."},
+        messages = [{"role": "system", "content": f"{SYSTEM}{rules}\n\nCurrent date and time: {now}."},
                     *self.history, {"role": "user", "content": text}]
         chunks, errors, actions = queue.Queue(), [], []
         if answer:  # the reply to a yes or no needs no model
