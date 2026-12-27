@@ -29,6 +29,7 @@ class Brain:
         self._lock = threading.Lock()  # one command at a time: they share the context
         self._talks: dict[str, Responder] = {}
         self._memory: dict[str, dict] = {}
+        self._answers: list[dict] = []
 
     def say(self, device: str, text: str, location, actions: set,
             perform=None) -> tuple[str, bool]:
@@ -40,6 +41,15 @@ class Brain:
                     self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox,
                     record=lambda turn: self._note(device, turn))
             point = (location[0], location[1]) if location else None
+            answers = self._answers = []
+            if perform:
+                send = perform
+
+                def perform(order):
+                    answer = send(order)
+                    answers.append({"order": order.get("action"),
+                                    "status": (answer or {}).get("status")})
+                    return answer
             self._context.request = Request(
                 "phone", point, location[2] if location else None, words=text, actions=actions,
                 memory=self._memory.setdefault(device, {}), perform=perform)
@@ -49,6 +59,8 @@ class Brain:
 
     def _note(self, device: str, turn: dict) -> None:
         if self.record:
+            if self._answers:
+                turn = {**turn, "phone": list(self._answers)}
             self.record({"device": f"phone {device}", **turn})
 
     def stop(self, device: str) -> None:

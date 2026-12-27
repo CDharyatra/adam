@@ -111,7 +111,8 @@ def main(argv=None) -> int:
 
         store = Store(ROOT / "data" / "adam.db")
         toolbox = load(Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
-                               code=windows.vscode(), **place_services()), action_log)
+                               code=windows.vscode(), unsupported=ConversationLog(ROOT / "data" / "unsupported.jsonl").missed,
+                               **place_services()), action_log)
         talk_log = ConversationLog(ROOT / "data" / "conversations.jsonl")
         with SilentPlayer() if args.mute else Speaker() as player:
             responder = Responder(

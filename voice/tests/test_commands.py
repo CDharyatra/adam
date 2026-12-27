@@ -63,9 +63,9 @@ def test_a_command_answered_without_acting_is_asked_again_without_the_old_talk(t
     assert len(seen[-1]) == 2 and [c["tool"] for c in turns[-1]["calls"]] == ["remember"]
 
 
-def test_a_search_it_cannot_do_is_admitted(tmp_path):
+def test_what_it_cannot_do_inside_an_app_is_admitted(tmp_path):
     say, _, _, _ = make(tmp_path, lambda m: iter([ToolCall("open", {"name": "youtube"})]))
-    reply = say("in youtube search bugpuffer on my laptop")
+    reply = say("in youtube play bugpuffer on my laptop")
     assert "I can't search or play things inside apps yet." in reply
 
 

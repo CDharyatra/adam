@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from .. import apps as programs
 from .. import screen
 
 from ..tools import Action, Capability, Said, Status
@@ -13,7 +14,8 @@ _ALIASES = {"vs code": ("code",), "chrome": ("browser",), "file explorer": ("exp
 
 
 def _spoken(app: str) -> str:
-    return {"vs code": "VS Code", "youtube": "YouTube", "github": "GitHub"}.get(app, app.title())
+    return {"vs code": "VS Code", "youtube": "YouTube", "github": "GitHub",
+            "whatsapp": "WhatsApp"}.get(app, app.title())
 
 
 # a question about what is open now, or news that something was closed
@@ -29,7 +31,7 @@ _STATE = re.compile(
 # "open X" and nothing else: run it, so the model can never reply from memory instead
 _OPEN = re.compile(
     r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch) "
-    r"(?:up )?(.+?)(?: again)?(?: (?:on|in) (?:my|the) (?:laptop|computer|pc|phone))?"
+    r"(?:up )?(.+?)(?: again)?(?: (?:on|in) (?:(?:my|the) )?(?:laptop|computer|pc|phone))?"
     r"(?: again)?(?:,? please)?[.!?]*", re.IGNORECASE)
 _MORE = re.compile(r"\b(and|then|with|project|folder|file|chat|to|for)\b|,")
 # asked for something done inside an app, which opening it does not do
@@ -93,7 +95,7 @@ def capabilities(context) -> list[Capability]:
             request.memory["subject"] = (key, "phone")
             return open_on_phone(key)
         if key not in apps:
-            return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
+            return open_installed(name.strip())
         app = apps[key]
         request.memory["subject"] = (key, "laptop")
         request.memory.setdefault("opened", set()).add((key, "laptop"))
@@ -118,8 +120,27 @@ def capabilities(context) -> list[Capability]:
         return Action(key, start, and_more(f"{_spoken(key)} is open."),
                       and_more(f"{opened}, but I can't see it yet."), verify=verify)
 
+    def open_installed(name: str) -> str | Action:
+        found = programs.match(name, context.installed())
+        if not found:
+            return Said(f"{name} isn't installed on your laptop.", ok=False)
+        if len(found) > 1:
+            return Said(f"Which one: {' or '.join(label for label, _ in found[:3])}?", ok=False)
+        label, app_id = found[0]
+        context.request.memory["subject"] = (name.lower(), "laptop")
+        return Action(label, lambda: context.start(f"shell:AppsFolder\\{app_id}"),
+                      f"{label} is open.", f"I asked Windows to open {label}, but I can't see it "
+                      "yet.", verify=lambda: context.show({"title": label}))
+
     def named(arguments: dict, said: str) -> str | None:
         """The model must not swap in another app for one it cannot open."""
+        refusal = swapped(arguments, said)
+        if refusal and not re.search(r"\b(open|launch|start)\b", said, re.IGNORECASE):
+            context.unsupported(said)
+            return "I can't do that yet."
+        return refusal
+
+    def swapped(arguments: dict, said: str) -> str | None:
         key = arguments["name"].strip().lower()
         if context.request.target == "phone" and context.request.device == "phone":
             if _names(key, said) or re.search(r"\b(it|that|again)\b", said, re.IGNORECASE):
@@ -130,9 +151,12 @@ def capabilities(context) -> list[Capability]:
         if (any(n.replace(" ", "") in heard for n in names)
                 or re.search(r"\b(it|that|again)\b", said, re.IGNORECASE)):
             return None
-        return f"I can only open: {', '.join(apps)}."
+        return "Which app should I open?"
 
     def asked_open(said: str) -> list[dict]:
+        bare = said.strip().rstrip(".!?").lower()
+        if bare in apps:  # just the name, said on its own
+            return [{"name": bare}]
         found = _OPEN.fullmatch(said.strip())
         if not found:
             return []
@@ -147,7 +171,9 @@ def capabilities(context) -> list[Capability]:
         if request.target == "phone" and request.device == "phone":
             return [{"name": name}]
         known = next((app for app in apps if _names(app, name)), None)
-        return [{"name": known}] if known else []
+        if known:
+            return [{"name": known}]
+        return [{"name": name}] if name else []
 
     def and_more(reply: str) -> str:
         return reply + NOT_INSIDE if _INSIDE.search(context.request.words) else reply
@@ -211,7 +237,7 @@ def capabilities(context) -> list[Capability]:
                    "to unless they name the other.", open_app,
                    {"name": {"type": "string", "description":
                              "the app or website exactly as the user named it; never put a "
-                             f"different one. The laptop can open: {', '.join(apps)}"}},
+                             "different one"}},
                    ("name",), check=named, intercept=asked_open),
         Capability("check_open", "Look whether an app or website is open right now. Use it for "
                    "every question about that: earlier answers are out of date.", check_open,

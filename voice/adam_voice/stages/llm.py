@@ -52,7 +52,7 @@ class LlamaServer:
     def __init__(self, exe: Path, model: Path, port: int, log: Path, context: int = 8192):
         self._args = [str(exe), "--model", str(model), "--host", HOST, "--port", str(port),
                       "--ctx-size", str(context), "--n-gpu-layers", "99", "--jinja",
-                      "--offline", "--verbose"]
+                      "--offline"]
         self._port, self._log = port, Path(log)
         self._url = f"http://{HOST}:{port}"
         # Never send local traffic through a system proxy.

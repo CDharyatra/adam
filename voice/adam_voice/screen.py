@@ -15,7 +15,8 @@ from dataclasses import dataclass
 BROWSERS = {"msedge.exe": "Edge", "chrome.exe": "Chrome", "firefox.exe": "Firefox",
             "brave.exe": "Brave", "opera.exe": "Opera", "vivaldi.exe": "Vivaldi"}
 # what browsers add after a tab's own title
-_NOTES = re.compile(r"( - (Memory usage\b.*|Sleeping|Audio playing|Audio muted|Pinned))+$")
+_NOTES = re.compile(r"( - ((High )?[Mm]emory usage\b.*|Sleeping|Audio playing|Audio muted|Pinned))+$")
+_UNREAD = re.compile(r"^\(\d+\+?\)\s*")
 _DASH = r"\s[-–—|·]\s"
 
 
@@ -44,7 +45,8 @@ class Found:
 
 def shows(title: str, site: str) -> bool:
     """A tab of the site itself: its name, or a title ending "- name"."""
-    title, site = _NOTES.sub("", title).strip().casefold(), site.casefold()
+    title = _UNREAD.sub("", _NOTES.sub("", title).strip()).casefold()
+    site = site.casefold()
     return title == site or re.search(_DASH + re.escape(site) + "$", title) is not None
 
 

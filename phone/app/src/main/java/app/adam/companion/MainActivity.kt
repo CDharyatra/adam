@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         playback = Playback(applicationContext)
         link = LinkClient(Paired(applicationContext)) { order, report ->
             if (order.action == "media") playback.run(order.command, report)
+            else if (order.action == "open_link") opener.link(order.name, order.url, report)
             else opener.open(order.name, order.url, report)
         }
         setContent {

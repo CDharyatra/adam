@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .. import desk, screen
+from .. import apps as programs, desk, screen
 from ..media import WindowsMedia, WindowsSpeaker
 from .. import windows as system
 from ..store import Store
@@ -64,6 +64,8 @@ class Context:
     tabs: Callable[[int], list] = desk.tabs
     focus: Callable[[int], bool] = desk.focus
     processes: Callable[[], list] = system.process_names
+    installed: Callable[[], object] = programs.installed
+    unsupported: Callable[[str], None] = lambda words: None
     code: str | None = None
     timeout: float = 6.0  # how long to look for a window
     request: Request = field(default_factory=Request)

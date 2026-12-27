@@ -24,7 +24,7 @@ def context(tmp_path, **extra):
                     windows=lambda: seen["windows"], tabs=lambda handle: None,
                     focus=lambda handle: seen["allow"], processes=lambda: seen["processes"],
                     code="Code.exe", timeout=0.0)
-    ctx = Context(**{**defaults, **extra})
+    ctx = Context(**{"installed": lambda: [], **defaults, **extra})
     return ctx, opened, keys, ran, seen
 
 
@@ -88,10 +88,10 @@ def test_notes_are_kept_read_back_and_deleted_after_asking(box):
     assert box.store.notes() == []
 
 
-def test_only_listed_apps_open(box):
+def test_only_apps_that_exist_open(box):
     box.seen["windows"] = [SPOTIFY]
     assert run(box, "open", name="spotify") == "Spotify is open."
-    assert "can't" in run(box, "open", name="photoshop")
+    assert run(box, "open", name="photoshop") == "photoshop isn't installed on your laptop."
     assert box.opened == []  # it was already there: brought forward, not opened again
 
 
@@ -131,7 +131,7 @@ def test_a_failure_is_reported_not_claimed(tmp_path):
 
 def test_an_app_opens_only_if_the_user_named_it(box):
     call = ToolCall("open", {"name": "spotify"})
-    assert box.run(call, "Open photoshop") == "I can only open: spotify, youtube, file explorer."
+    assert box.run(call, "Open photoshop") == "Which app should I open?"
     assert box.opened == []
     box.seen["windows"] = [SPOTIFY, Window(1, "YouTube - Google Chrome", "chrome.exe")]
     for said in ("open Spotify please", "open it again", "Can you open spot ify"):

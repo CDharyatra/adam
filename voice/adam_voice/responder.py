@@ -27,12 +27,18 @@ TOOLS = (
     "You act on the user's laptop and phone only through the tools. Call a tool only when the user asks for that "
     "action; if a needed detail is missing, ask for it. Never claim you did something without "
     "calling a tool for it. To do several things, call several tools at once. "
+    "If any part of a request has no tool, call unsupported for that part. "
     "You cannot send messages or email yet."
 )
 CONFIRM_S = 20  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
+# "... and then <do something>": each such part needs a call of its own
+_PARTS = re.compile(
+    r"\s+(?:and then|and|then)\s+(?=(?:like|comment|share|subscribe|type|write|search|find|play|"
+    r"send|message|call|skip|pause|open|close|delete|download|upload|post|reply|follow|save|add|"
+    r"turn|set)\b)", re.IGNORECASE)
 # words that ask for something to be done: a reply to these without a tool call did nothing
 COMMAND = re.compile(
     r"^\W*(?:(?:hey|ok|okay) adam\W+)?(?:(?:can|could|would) you )?(?:please )?"
@@ -124,6 +130,11 @@ class Responder:
                 for chunk in text:
                     chunks.put(chunk)
             self._steps(calls, said, actions, generation, chunks)
+            left = _PARTS.split(said)[len(calls):] if calls else []
+            if left and not self._pending and all(result for _, result in actions):
+                if not any("inside apps" in result for _, result in actions):
+                    missed = " and ".join(part.strip(" .!?") for part in left)
+                    self._put(f"I didn't do this part: {missed}.", chunks)
         except Exception as e:  # the server can fail in many ways; tell the user
             errors.append(e)
         finally:

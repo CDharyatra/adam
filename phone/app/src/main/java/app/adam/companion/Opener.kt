@@ -37,6 +37,18 @@ class Opener(private val activity: ComponentActivity) {
         }
     }
 
+    /** Open a web address, in the named app if it is installed. */
+    fun link(name: String, url: String?, report: (Outcome) -> Unit) {
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            return report(Outcome("background"))
+        }
+        if (url == null || !url.startsWith("https://")) return report(Outcome("failed"))
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        val match = Apps.match(name, Apps.installed(activity))
+        if (match is Match.One) intent.setPackage(match.app.pkg)
+        launch(intent, Outcome("opened", name), report)
+    }
+
     private fun launch(intent: Intent, opened: Outcome, report: (Outcome) -> Unit) {
         val failed = Outcome("failed", opened.label)
         val giveUp = Runnable { left = null; report(failed) }

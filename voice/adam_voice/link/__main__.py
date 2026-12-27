@@ -65,6 +65,7 @@ def serve(host: str | None = None) -> int:
     services = place_services()
     context = Context(Store(DATA / "adam.db"), apps=config["apps"],
                       projects=config.sections.get("projects", {}), code=windows.vscode(),
+                      unsupported=ConversationLog(DATA / "unsupported.jsonl").missed,
                       **services)
     toolbox = load(context, ActionLog(DATA / "actions.jsonl"))
     index = services["places"]

@@ -27,6 +27,7 @@ settings = { open = "ms-settings:", title = "Settings" }
 chrome = { open = "chrome.exe", process = "chrome.exe" }
 youtube = { open = "https://www.youtube.com", site = "YouTube", url = "https://www.youtube.com" }
 gmail = { open = "https://mail.google.com", site = "Gmail", url = "https://mail.google.com" }
+whatsapp = { open = "https://web.whatsapp.com", site = "WhatsApp", url = "https://web.whatsapp.com" }
 github = { open = "https://github.com", site = "GitHub", url = "https://github.com" }
 
 [projects]  # folders Adam may open in VS Code
