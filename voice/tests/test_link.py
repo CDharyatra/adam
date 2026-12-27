@@ -1,10 +1,12 @@
 """The laptop's side of the phone link, against a simulated phone over real TLS."""
 
 import base64
+import socket
 import json
 import ssl
 import threading
 
+import psutil
 import pytest
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -12,7 +14,7 @@ from websockets.sync.client import connect
 
 from adam_voice.link.certs import certificate
 from adam_voice.link.devices import Devices
-from adam_voice.link.server import LinkServer, private
+from adam_voice.link.server import LinkServer, private, wifi_address
 
 
 class FakeBrain:
@@ -143,3 +145,15 @@ def test_stop_reaches_a_command_that_is_still_running(link):
 def test_only_local_network_addresses_are_served():
     assert private("192.168.1.9") and private("127.0.0.1") and private("10.0.0.3")
     assert not private("8.8.8.8") and not private("100.101.2.3")  # VPN range
+
+
+@pytest.mark.parametrize("adapter", ["WiFi", "Wi-Fi", "Ethernet 2", "wlan0"])
+def test_the_home_network_address_is_found_whatever_the_adapter_is_called(monkeypatch, adapter):
+    class Address:
+        def __init__(self, address):
+            self.family, self.address = socket.AF_INET, address
+
+    adapters = {"Tailscale": [Address("100.64.0.1")], "vEthernet (WSL)": [Address("172.20.0.1")],
+                adapter: [Address("192.168.1.5")]}
+    monkeypatch.setattr(psutil, "net_if_addrs", lambda: adapters)
+    assert wifi_address() == "192.168.1.5"

@@ -125,7 +125,7 @@ def wifi_address() -> str | None:
     """The address on the Wi-Fi or wired network, never on a VPN adapter."""
     import psutil
     for name, addresses in psutil.net_if_addrs().items():
-        if name.lower().startswith(("wi-fi", "wlan", "ethernet")):
+        if name.lower().replace("-", "").startswith(("wifi", "wlan", "ethernet")):
             for a in addresses:
                 if a.family == socket.AF_INET and private(a.address) \
                         and not a.address.startswith(("127.", "169.254.")):
