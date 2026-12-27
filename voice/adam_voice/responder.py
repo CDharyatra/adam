@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import queue
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -32,6 +33,11 @@ CONFIRM_S = 20  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
+# words that ask for something to be done: a reply to these without a tool call did nothing
+COMMAND = re.compile(
+    r"^\W*(?:(?:hey|ok|okay) adam\W+)?(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:open|launch|close|play|pause|resume|skip|stop|mute|set|remind|remember|forget|delete|save|"
+    r"add|remove|create|call|message|send|search|find|take|start|turn|in )\b", re.IGNORECASE)
 
 
 class Responder:
@@ -108,24 +114,42 @@ class Responder:
     def _produce(self, messages, generation, chunks: queue.Queue, errors: list,
                  actions: list) -> None:
         said = messages[-1]["content"]
-        splitter, calls = ClauseSplitter(), []
         try:
-            for delta in self._llm(messages):
-                if generation != self._generation:
-                    return
-                self._mark("first_token")
-                if isinstance(delta, ToolCall):
-                    calls.append(delta)
-                    continue
-                for chunk in splitter.feed(delta):
+            # a command is held back until it is clear that something will actually be done
+            command = bool(self._toolbox and COMMAND.match(said))
+            calls, text = self._model(messages, generation, None if command else chunks)
+            if command and not calls and len(messages) > 2:  # did the old talk put it off?
+                calls, text = self._model([messages[0], messages[-1]], generation, None)
+            if command:
+                for chunk in text:
                     chunks.put(chunk)
-            for chunk in splitter.flush():
-                chunks.put(chunk)
             self._steps(calls, said, actions, generation, chunks)
         except Exception as e:  # the server can fail in many ways; tell the user
             errors.append(e)
         finally:
             chunks.put(_DONE)
+
+    def _model(self, messages, generation, chunks: queue.Queue | None) -> tuple[list, list]:
+        """One reply: its tool calls, and its text (also passed on at once if there is a queue)."""
+        splitter, calls, text = ClauseSplitter(), [], []
+
+        def out(found) -> None:
+            for chunk in found:
+                text.append(chunk)
+                if chunks:
+                    chunks.put(chunk)
+
+        for delta in self._llm(messages):
+            if generation != self._generation:
+                break
+            self._mark("first_token")
+            if isinstance(delta, ToolCall):
+                calls.append(delta)
+            else:
+                out(splitter.feed(delta))
+        else:
+            out(splitter.flush())
+        return calls, text
 
     def _steps(self, calls: list, said: str, actions: list, generation: int,
                chunks: queue.Queue) -> None:
@@ -217,6 +241,7 @@ class Responder:
         if not self._record:
             return
         turn = {"said": said, "reply": reply,
+                "seconds": round(time.perf_counter() - self.marks["start"], 2),
                 "calls": [{"tool": c.name, "arguments": c.arguments, "result": str(r)}
                           for c, r in actions]}
         if errors:

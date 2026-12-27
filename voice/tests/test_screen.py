@@ -60,3 +60,12 @@ def test_windows_refusing_is_reported_not_hidden():
 def test_another_window_that_names_the_app_is_not_the_app():
     desk = Desk([edge(title="Notepad - Search - Microsoft Edge")], {1: ["Notepad - Search"]})
     assert screen.bring(NOTEPAD, desk) is None
+
+
+def test_a_minimised_browser_is_brought_back_before_deciding_the_tab_is_not_there():
+    class Hidden(Desk):
+        def tabs(self, handle):
+            return super().tabs(handle) if handle == self.front else None
+
+    desk = Hidden([edge(minimised=True)], {1: ["News", "YouTube"]})
+    assert screen.bring(YOUTUBE, desk) == "front" and desk.selected == ["YouTube"]

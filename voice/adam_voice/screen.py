@@ -90,6 +90,11 @@ def find(target: dict, desk) -> Found:
 def bring(target: dict, desk) -> str | None:
     """"front", "behind" (open, but Windows kept it back), or None (not found)."""
     found = find(target, desk)
+    if found.window is None and found.unread:  # a minimised browser hides its tabs: bring them back
+        for window in desk.windows():
+            if window.minimised and window.process.lower() in BROWSERS:
+                desk.focus(window.handle)
+        found = find(target, desk)
     if found.window is None:
         return None
     if found.tab:

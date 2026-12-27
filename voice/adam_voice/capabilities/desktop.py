@@ -31,6 +31,17 @@ _STATE = re.compile(
     r"|\bi(?:'ve| have)?(?: just)? closed\b", re.IGNORECASE)
 
 
+# "open X" and nothing else: run it, so the model can never reply from memory instead
+_OPEN = re.compile(
+    r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch) "
+    r"(?:up )?(.+?)(?: again)?(?: (?:on|in) (?:my|the) (?:laptop|computer|pc|phone))?"
+    r"(?: again)?(?:,? please)?[.!?]*", re.IGNORECASE)
+_MORE = re.compile(r"\b(and|then|with|project|folder|file|chat|to|for)\b|,")
+# asked for something done inside an app, which opening it does not do
+_INSIDE = re.compile(r"\b(search|find|look up|play)\b", re.IGNORECASE)
+NOT_INSIDE = " I can't search or play things inside apps yet."
+
+
 def _names(app: str, said: str) -> bool:
     words = (app, *_ALIASES.get(app, ()))
     squashed = said.lower().replace(" ", "")
@@ -64,7 +75,7 @@ def capabilities(context) -> list[Capability]:
         def report() -> Said:
             status, name = answer["status"], answer.get("label") or _spoken(key)
             if status == "opened":
-                return Said(f"I opened {name} on your phone.")
+                return Said(and_more(f"I opened {name} on your phone."))
             if status == "website":
                 return Said(f"{name} isn't installed on your phone, so I opened its website.")
             if status == "ambiguous":
@@ -94,7 +105,8 @@ def capabilities(context) -> list[Capability]:
         opened = f"I asked Windows to open {_spoken(key)}"
         target = {k: app[k] for k in ("site", "process", "title") if k in app}
         if not target:
-            return Action(key, lambda: context.start(app["open"]), f"{opened}.", f"{opened}.")
+            return Action(key, lambda: context.start(app["open"]),
+                          and_more(f"{opened}."), and_more(f"{opened}."))
         already: list[str] = []
 
         def start() -> None:
@@ -108,8 +120,8 @@ def capabilities(context) -> list[Capability]:
                 return Status.DONE if already[0] == "front" else Status.BEHIND
             return context.show(target)
 
-        return Action(key, start, f"{_spoken(key)} is open.",
-                      f"{opened}, but I can't see it yet.", verify=verify)
+        return Action(key, start, and_more(f"{_spoken(key)} is open."),
+                      and_more(f"{opened}, but I can't see it yet."), verify=verify)
 
     def named(arguments: dict, said: str) -> str | None:
         """The model must not swap in another app for one it cannot open."""
@@ -124,6 +136,26 @@ def capabilities(context) -> list[Capability]:
                 or re.search(r"\b(it|that|again)\b", said, re.IGNORECASE)):
             return None
         return f"I can only open: {', '.join(apps)}."
+
+    def asked_open(said: str) -> list[dict]:
+        found = _OPEN.fullmatch(said.strip())
+        if not found:
+            return []
+        name = re.sub(r"^(?:the|my) | app$", "", found[1].lower().strip())
+        request = context.request
+        if name in ("it", "that"):
+            subject = request.memory.get("subject")
+            return [{"name": subject[0]}] if subject else []
+        if (_MORE.search(name) or len(name.split()) > 3
+                or name.split()[0] in ("a", "an", "some", "something", "any", "anything")):
+            return []
+        if request.target == "phone" and request.device == "phone":
+            return [{"name": name}]
+        known = next((app for app in apps if _names(app, name)), None)
+        return [{"name": known}] if known else []
+
+    def and_more(reply: str) -> str:
+        return reply + NOT_INSIDE if _INSIDE.search(context.request.words) else reply
 
     def asked_state(said: str) -> list[dict]:
         if not _STATE.search(said):
@@ -197,7 +229,7 @@ def capabilities(context) -> list[Capability]:
                    {"name": {"type": "string", "description":
                              "the app or website exactly as the user named it; never put a "
                              f"different one. The laptop can open: {', '.join(apps)}"}},
-                   ("name",), check=named),
+                   ("name",), check=named, intercept=asked_open),
         Capability("check_open", "Look whether an app or website is open right now. Use it for "
                    "every question about that: earlier answers are out of date.", check_open,
                    {"name": {"type": "string"}}, ("name",), intercept=asked_state),

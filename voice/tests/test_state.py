@@ -69,7 +69,7 @@ def test_check_again_asks_about_the_device_last_talked_about(tmp_path):
 
 
 @pytest.mark.parametrize("words", ["how do I open youtube", "is it possible to open youtube",
-                                   "open notepad again", "what time does the shop open"])
+                                   "what time does the shop open"])
 def test_other_sentences_still_go_to_the_model(tmp_path, words):
     say, asked = make(tmp_path, Desk(), ["Fine."])
     say(words)

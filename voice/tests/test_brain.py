@@ -55,7 +55,7 @@ def test_each_phone_has_its_own_conversation_and_questions(tmp_path):
 
 def test_every_turn_is_recorded_with_what_was_called_and_what_it_returned(tmp_path):
     turns = []
-    brain, _, _ = make(tmp_path, [ToolCall("open", {"name": "youtube"})], ["It is open."])
+    brain, _, _ = make(tmp_path, ["It is open."])
     brain.record = turns.append
     brain.say("p1", "open youtube", None, set())
     brain.say("p1", "thank you", None, set())
