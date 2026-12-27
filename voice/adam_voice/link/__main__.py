@@ -76,7 +76,8 @@ def serve(host: str | None = None) -> int:
     brain = Brain(lambda m: model_server.stream(m, max_tokens=300, tools=toolbox.specs()), context,
                   toolbox, lambda: [r[0] for r in index.regions()] if index else [],
                   record=ConversationLog(DATA / "conversations.jsonl").add,
-                  shared=SharedHistory(DATA / "history.json"))
+                  shared=SharedHistory(DATA / "history.json"),
+                  words=lambda m: model_server.stream(m, max_tokens=300))
     cert, key, fingerprint = certificate(DATA)
     voice = None
     try:

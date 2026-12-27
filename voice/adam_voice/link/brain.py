@@ -24,9 +24,10 @@ class _Collect:
 
 class Brain:
     def __init__(self, llm_stream, context: Context, toolbox, regions=lambda: [], record=None,
-                 shared=None):
+                 shared=None, words=None):
         self._llm, self._context, self._toolbox = llm_stream, context, toolbox
         self.regions, self.record, self._shared = regions, record, shared
+        self.words = words
         self._lock = threading.Lock()  # one command at a time: they share the context
         self._talks: dict[str, Responder] = {}
         self._memory: dict[str, dict] = {}
@@ -57,6 +58,7 @@ class Brain:
             talk = self._talks[device] = Responder(
                 self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox,
                 record=lambda turn: self._note(device, turn), shared=self._shared,
+                words=lambda messages: self.words(messages) if self.words else iter(()),
                 prepare=lambda words: self._ready(device, words))
         return talk
 

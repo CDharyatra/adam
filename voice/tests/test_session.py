@@ -190,3 +190,15 @@ def test_the_same_phrase_is_synthesized_once():
     made = []
     speak = Remembered(lambda text: made.append(text) or (text, 1))
     assert speak("Done.") == speak("Done.") == ("Done.", 1) and made == ["Done."]
+
+
+@pytest.mark.parametrize("call", [
+    ToolCall("type_in_notepad", {"text": "Priyanka Chopra"}),
+    ToolCall("unsupported", {"request": "answer that"}),
+    ToolCall("search_youtube", {"query": "Priyanka Chopra"}),
+])
+def test_a_question_is_answered_in_words_not_with_a_stray_action(tmp_path, call):
+    rig = Rig(tmp_path, model=[[call]])
+    rig.brain.words = lambda messages: iter(["An actor."])
+    assert rig.say("who is Priyanka Chopra") == "An actor."
+    assert rig.ran == [] and rig.orders == [] and rig.missed == []

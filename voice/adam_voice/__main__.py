@@ -120,6 +120,7 @@ def main(argv=None) -> int:
                 lambda m: server.stream(m, max_tokens=300, tools=toolbox.specs()), tts.synthesize,
                 player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox,
                 shared=SharedHistory(ROOT / "data" / "history.json"),
+                words=lambda m: server.stream(m, max_tokens=300),
                 record=lambda turn: talk_log.add({"device": "laptop", **turn}))
             if args.text:
                 for text in args.text:

@@ -73,4 +73,4 @@ def capabilities(context) -> list[Capability]:
         "search_youtube", "Search YouTube and show the results. It does not play a video.",
         search_youtube, {"query": {"type": "string"}}, ("query",), check=wanted,
         intercept=asked,
-        devices=("laptop", "phone"))]
+        devices=("laptop", "phone"), verbs=r"\b(search|find|look|show)\b")]

@@ -73,6 +73,7 @@ class Capability:
     # the user's words -> arguments to run this with, when the model must not decide
     intercept: Callable[[str], list[dict]] | None = None
     hidden: bool = False  # only reached through intercept; the model is not offered it
+    verbs: str = ""  # words that must be said before a question can mean this
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
@@ -105,6 +106,11 @@ class Toolbox:
         """Questions that are answered by looking, whatever the model would have said."""
         return [ToolCall(tool.name, arguments) for tool in self._tools.values()
                 if tool.intercept for arguments in tool.intercept(said)]
+
+    def doubtful(self, call: ToolCall, said: str) -> bool:
+        """A call a question gives no grounds for."""
+        tool = self._tools.get(call.name)
+        return bool(tool and tool.verbs and not re.search(tool.verbs, said, re.IGNORECASE))
 
     def run(self, call: ToolCall, said: str | None = None) -> "Said | Confirm":
         """said: the user's words, when there are any to check the call against."""

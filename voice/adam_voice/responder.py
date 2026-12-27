@@ -34,6 +34,8 @@ CONFIRM_S = 20  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
+_QUESTION = re.compile(r"^\W*(?:(?:hey|ok|okay|so|and) (?:adam\W+)?)?(?:who|what|why|how|where|when|"
+                       r"which|tell me|explain|can you (?:explain|tell me))\b", re.IGNORECASE)
 # "... and then <do something>": each such part needs a call of its own
 _PARTS = re.compile(
     r"\s+(?:and then|and|then)\s+(?=(?:like|comment|share|subscribe|type|write|search|find|play|"
@@ -49,11 +51,12 @@ COMMAND = re.compile(
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
                  keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None,
-                 shared=None, prepare: Callable[[str], None] = None):
+                 shared=None, prepare: Callable[[str], None] = None, words=None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
         self._record = record
+        self._words = words  # the model with no tools, for a question it tried to act on
         self._shared = shared  # the conversation as the other device left it
         self._prepare = prepare or (lambda text: None)  # says who is asking, before anything runs
         self._pending: Confirm | None = None
@@ -142,6 +145,11 @@ class Responder:
             if command:
                 for chunk in text:
                     chunks.put(chunk)
+            doubtful = getattr(self._toolbox, "doubtful", None)
+            if (self._words and doubtful and _QUESTION.match(said)
+                    and any(doubtful(call, said) for call in calls)):
+                calls, _ = self._model(messages, generation, chunks, self._words)
+                calls = []
             self._steps(calls, said, actions, generation, chunks)
             left = _PARTS.split(said)[len(calls):] if calls else []
             if left and not self._pending and all(result for _, result in actions):
@@ -153,7 +161,8 @@ class Responder:
         finally:
             chunks.put(_DONE)
 
-    def _model(self, messages, generation, chunks: queue.Queue | None) -> tuple[list, list]:
+    def _model(self, messages, generation, chunks: queue.Queue | None,
+               llm=None) -> tuple[list, list]:
         """One reply: its tool calls, and its text (also passed on at once if there is a queue)."""
         splitter, calls, text = ClauseSplitter(), [], []
 
@@ -163,7 +172,7 @@ class Responder:
                 if chunks:
                     chunks.put(chunk)
 
-        for delta in self._llm(messages):
+        for delta in (llm or self._llm)(messages):
             if generation != self._generation:
                 break
             self._mark("first_token")

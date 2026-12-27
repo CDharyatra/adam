@@ -18,4 +18,4 @@ def capabilities(context) -> list[Capability]:
         "not this: who, what, why or how questions are answered in words.", unsupported,
         {"request": {"type": "string", "description":
                      "what cannot be done, as a short verb phrase, such as 'send WhatsApp messages'"}},
-        ("request",), devices=("laptop", "phone"))]
+        ("request",), devices=("laptop", "phone"), verbs=r"(?!)")]
