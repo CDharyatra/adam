@@ -69,6 +69,8 @@ class Capability:
     check: Callable[[dict, str], str | None] | None = None
     risk: str = "free"  # "confirm": every action must carry a question
     devices: tuple[str, ...] = ("laptop",)
+    # the user's words -> arguments to run this with, when the model must not decide
+    intercept: Callable[[str], list[dict]] | None = None
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
@@ -95,6 +97,11 @@ class Toolbox:
 
     def specs(self) -> list[dict]:
         return [c.spec() for c in self._tools.values()]
+
+    def intercept(self, said: str) -> list[ToolCall]:
+        """Questions that are answered by looking, whatever the model would have said."""
+        return [ToolCall(tool.name, arguments) for tool in self._tools.values()
+                if tool.intercept for arguments in tool.intercept(said)]
 
     def run(self, call: ToolCall, said: str | None = None) -> "Said | Confirm":
         """said: the user's words, when there are any to check the call against."""

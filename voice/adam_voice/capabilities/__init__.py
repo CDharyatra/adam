@@ -26,6 +26,14 @@ class Request:
     words: str = ""
     links: list = field(default_factory=list)  # for the phone to open
     actions: set | None = None  # what the phone app can do; None: no limit stated
+    memory: dict = field(default_factory=dict)  # this speaker's: what was last talked about
+
+    @property
+    def named(self) -> str | None:
+        """The device said out loud, if one was."""
+        if re.search(r"\b(laptop|computer|pc)\b", self.words, re.IGNORECASE):
+            return "laptop"
+        return "phone" if re.search(r"\bphone\b", self.words, re.IGNORECASE) else None
 
     def cannot(self, action: str) -> bool:
         """Would this need something on the phone that its app cannot do yet?"""
@@ -35,9 +43,7 @@ class Request:
     @property
     def target(self) -> str:
         """The device to act on: the one named, else the one being spoken to."""
-        if re.search(r"\b(laptop|computer|pc)\b", self.words, re.IGNORECASE):
-            return "laptop"
-        return "phone" if re.search(r"\bphone\b", self.words, re.IGNORECASE) else self.device
+        return self.named or self.device
 
 
 @dataclass

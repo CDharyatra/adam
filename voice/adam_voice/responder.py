@@ -85,6 +85,10 @@ class Responder:
             elif is_no(text):
                 answer = lambda chunks, actions, generation: chunks.put("Okay, I left it.")
         self._pending = None
+        intercept = getattr(self._toolbox, "intercept", None)
+        if answer is None and intercept and (calls := intercept(text)):
+            answer = lambda chunks, actions, generation: self._steps(
+                calls, text, actions, generation, chunks)
         self._worker = threading.Thread(target=self._run, args=(text, self._generation, answer),
                                         daemon=True)
         self._worker.start()

@@ -21,6 +21,23 @@ def _spoken(app: str) -> str:
     return {"vs code": "VS Code", "youtube": "YouTube", "github": "GitHub"}.get(app, app.title())
 
 
+# a question about what is open now, or news that something was closed
+_STATE = re.compile(
+    r"\b(?:is|are)\b(?:(?!\bto\b).){0,40}?\b(?:open|running|closed)\b"
+    r"|\bstill (?:open|running|there)\b"
+    r"|\bdid\b(?:(?!\bto\b).){0,30}?\bopen\b"
+    r"|\bcheck(?: (?:it|that))? again\b"
+    r"|\bcheck\b.{0,40}?\b(?:open|running|closed)\b"
+    r"|\bi(?:'ve| have)?(?: just)? closed\b", re.IGNORECASE)
+
+
+def _names(app: str, said: str) -> bool:
+    words = (app, *_ALIASES.get(app, ()))
+    squashed = said.lower().replace(" ", "")
+    return any(re.search(rf"\b{re.escape(w)}\b", said, re.IGNORECASE)
+               or (len(w) > 4 and w.replace(" ", "") in squashed) for w in words)
+
+
 def capabilities(context) -> list[Capability]:
     apps = context.apps
 
@@ -30,6 +47,7 @@ def capabilities(context) -> list[Capability]:
             return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
         app = apps[key]
         request = context.request
+        request.memory["subject"] = (key, request.target)
         if request.cannot("open_app"):
             return Said("The app can't open things on your phone yet. "
                         "Say on my laptop to open it there.", ok=False)
@@ -43,6 +61,7 @@ def capabilities(context) -> list[Capability]:
             return Action(key, lambda: request.links.append(
                 {"label": f"Open {_spoken(key)}", "url": app["url"]}), ready, ready,
                 verify=lambda: Status.NEEDS_TAP, needs_tap=ready, device="phone")
+        request.memory.setdefault("opened", set()).add((key, request.target))
         opened = f"I asked Windows to open {_spoken(key)}"
         target = {k: app[k] for k in ("site", "process", "title") if k in app}
         if not target:
@@ -73,6 +92,60 @@ def capabilities(context) -> list[Capability]:
             return None
         return f"I can only open: {', '.join(apps)}."
 
+    def asked_state(said: str) -> list[dict]:
+        if not _STATE.search(said):
+            return []
+        memory = context.request.memory
+        known = [*apps, *(name for name, _ in memory.get("opened", ()))]
+        named_apps = list(dict.fromkeys(k for k in known if _names(k, said)))
+        if not named_apps and (subject := memory.get("subject")) and re.search(
+                r"\b(it|that|again|closed)\b", said, re.IGNORECASE):
+            named_apps = [subject[0]]
+        return [{"name": name} for name in named_apps]
+
+    def check_open(name: str) -> Said:
+        """Look now. Nothing said or done earlier counts as evidence."""
+        key, request = name.strip().lower(), context.request
+        memory, shown = request.memory, _spoken(key)
+        opened = memory.get("opened", set())
+        last = memory.get("subject")
+        where = request.named or (last[1] if last and last[0] == key else None) or (
+            "laptop" if (key, "laptop") in opened else request.device)
+        memory["subject"] = (key, where)
+        if where == "phone":
+            if (key, "phone") in opened:
+                return Said(f"I opened {shown} on your phone earlier, "
+                            "but I can't tell if it's still open.")
+            return Said(f"I can't tell whether {shown} is open on your phone. "
+                        "Android doesn't let me see that.")
+        target = {k: v for k, v in apps.get(key, {}).items() if k in ("site", "process", "title")}
+        if not target:
+            return Said(f"I can't check {shown}. I can check {', '.join(apps)}.", ok=False)
+        found = screen.find(target, context)
+        hidden = " That window is minimised." if found.window and found.window.minimised else ""
+        if "site" not in target:
+            if found.window:
+                return Said(f"I checked just now. Yes, {shown} is open.{hidden}")
+            if found.running:
+                return Said(f"I checked just now. No {shown} window is open, "
+                            "though it's still running in the background.")
+            return Said(f"I checked just now. No, {shown} isn't open.")
+        browsers = " and ".join(found.browsers)
+        if found.window:
+            app = screen.BROWSERS[found.window.process.lower()]
+            return Said(f"I checked just now. Yes, {shown} is open in a tab in {app}.{hidden}")
+        if found.unread:
+            return Said(f"I can't tell. I couldn't read the tabs of {found.unread} "
+                        f"{browsers} window{'s' if found.unread > 1 else ''}.")
+        if browsers:
+            return Said(f"I checked just now. No, I looked at every tab in {browsers} and "
+                        f"{shown} isn't one of them. {browsers} is still open.")
+        if found.running:
+            still = " and ".join(found.running)
+            return Said(f"I checked just now. No. {still} has no window open, "
+                        "though it's still running in the background.")
+        return Said(f"I checked just now. No. No browser is open, so {shown} isn't either.")
+
     def media(action: str) -> str | Action:
         if context.request.target == "phone":
             return Said("A web page can't control your phone's media. "
@@ -89,6 +162,9 @@ def capabilities(context) -> list[Capability]:
         Capability("open", "Open an application or website on the laptop.", open_app,
                    {"name": {"type": "string", "description": f"one of: {', '.join(apps)}"}},
                    ("name",), check=named),
+        Capability("check_open", "Look whether an app or website is open right now. Use it for "
+                   "every question about that: earlier answers are out of date.", check_open,
+                   {"name": {"type": "string"}}, ("name",), intercept=asked_state),
         Capability("media", "Control music or video playback and the volume.", media,
                    {"action": {"type": "string", "enum": list(_KEYS)}}, ("action",)),
     ]

@@ -58,8 +58,8 @@ def test_every_turn_is_recorded_with_what_was_called_and_what_it_returned(tmp_pa
     brain, _, _ = make(tmp_path, [ToolCall("open", {"name": "youtube"})], ["It is open."])
     brain.record = turns.append
     brain.say("p1", "open youtube", None, set())
-    brain.say("p1", "check again", None, set())
-    assert [t["said"] for t in turns] == ["open youtube", "check again"]
+    brain.say("p1", "thank you", None, set())
+    assert [t["said"] for t in turns] == ["open youtube", "thank you"]
     assert turns[0]["device"] == "phone p1"
     assert turns[0]["calls"] == [{"tool": "open", "arguments": {"name": "youtube"},
                                   "result": turns[0]["reply"]}]
