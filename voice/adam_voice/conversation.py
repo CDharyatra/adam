@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+import numpy as np
+
 from .listen import Final
 from .turns import FRAME_S
 
@@ -35,12 +37,14 @@ def is_stop(heard: str) -> bool:
 
 
 def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
-             recheck=lambda: "", key_pressed=lambda: False) -> None:
-    """recheck: transcript of the latest raw audio. key_pressed: the stop key."""
+             recheck=lambda: "", key_pressed=lambda: False, note=None) -> None:
+    """recheck: transcript of the latest raw audio. key_pressed: the stop key.
+    note: called with what was picked up while speaking (--debug)."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
     asked_at = 0.0
+    heard_frames, loudest = 0, 0.0
 
     def answer(event: Final) -> None:
         nonlocal speaking, playing, tail, asked_at
@@ -57,8 +61,20 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
         responder.unanswered = None
         speaking = paused = False
 
+    def measure(frame) -> None:
+        nonlocal heard_frames, loudest
+        if listener.speech >= 0.5:
+            heard_frames += 1
+            loudest = max(loudest, float(np.abs(frame).max()))
+        elif heard_frames:
+            note(f"speech {heard_frames * FRAME_S * 1000:.0f} ms, loudness {loudest:.2f}")
+            heard_frames, loudest = 0, 0.0
+
     def missed_stop() -> bool:
-        said = set(words(recheck()).split())
+        heard = recheck()
+        if note:
+            note(f"no words yet; second look heard {words(heard) or 'nothing'}")
+        said = set(words(heard).split())
         return bool(said & STOP - set(words(" ".join(player.started)).split()))
 
     for frame in frames:
@@ -92,6 +108,10 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             playing += 1
             continue
         event = listener.feed(frame)
+        if note:
+            measure(frame)
+            if event:
+                note(f"words: {event.text}")
         if event and interrupts(event.text, player.started):
             responder.cancel()  # flushes playback, so the pause is over too
             speaking = paused = False
@@ -102,6 +122,8 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             if not paused:
                 player.pause()
                 paused, held = True, 0
+                if note:
+                    note("paused to listen")
             held += 1
             if held >= MAX_PAUSE_FRAMES:
                 listener.reset()

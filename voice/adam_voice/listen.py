@@ -33,6 +33,7 @@ class Listener:
         self._vad, self._detector, self._stt = vad, detector, stt
         self._active, self._shown = False, ""
         self.last_speech = 0.0  # perf_counter time of the latest speech frame
+        self.speech = 0.0  # speech probability of the latest frame
 
     @property
     def active(self) -> bool:
@@ -59,7 +60,7 @@ class Listener:
         self._vad.reset()
 
     def feed(self, frame: np.ndarray) -> Partial | Final | None:
-        speech = self._vad.feed(frame)
+        speech = self.speech = self._vad.feed(frame)
         if speech >= 0.5:
             self.last_speech = time.perf_counter()
         event = self._detector.feed(frame, speech)

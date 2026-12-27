@@ -54,6 +54,8 @@ def main(argv=None) -> int:
                         help="ignore the microphone while Adam speaks")
     parser.add_argument("--echo", choices=("auto", "on", "off"), default="auto",
                         help="echo cancellation (auto: off when the output is a headset)")
+    parser.add_argument("--debug", action="store_true",
+                        help="show what is picked up while Adam speaks")
     args = parser.parse_args(argv)
     server = None
     try:
@@ -102,7 +104,8 @@ def main(argv=None) -> int:
                          lambda at: print(timing(responder.marks, at, "you stopped")),
                          barge=not (args.no_barge or args.mute),
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
-                         key_pressed=enter_pressed)
+                         key_pressed=enter_pressed,
+                         note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)
     except KeyboardInterrupt:
         print()
     except (MicError, MissingModel, LlmError) as e:

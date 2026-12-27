@@ -1,3 +1,5 @@
+import numpy as np
+
 from adam_voice.conversation import GRACE_FRAMES, MAX_PAUSE_FRAMES, converse
 from adam_voice.listen import Final, Partial
 
@@ -156,3 +158,35 @@ def test_reply_done_reports_when_the_question_ended():
 
     converse(frames(), listener, responder, player, lambda e: None, seen.append)
     assert seen == [12.5]
+
+
+def test_debug_notes_show_what_was_picked_up_while_speaking():
+    notes = []
+    speech = {LATE: 0.9, LATE + 1: 0.9, LATE + 2: 0.9}
+
+    class Scored(Listener):
+
+        def feed(self, frame):
+            self.speech = speech.get(frame, 0.0)
+            return super().feed(frame)
+
+    player = Player()
+    responder = Responder(player)
+    listener = Scored({0: (False, Final("question", "complete")),
+                       LATE + 10: (True, None), LATE + 14: (False, None)})
+
+    audio = [np.full(4, 0.25 if i in speech else 0.0, np.float32) for i in range(LATE + 20)]
+    number = {id(frame): i for i, frame in enumerate(audio)}
+    feed = listener.feed
+    listener.feed = lambda frame: feed(number[id(frame)])  # the fake scripts by frame number
+
+    def frames():
+        for i, frame in enumerate(audio):
+            if i == 1:
+                player.started.append("Tokyo.")
+            yield frame
+
+    converse(frames(), listener, responder, player, lambda e: None, lambda at: None,
+             recheck=lambda: "", note=notes.append)
+    assert notes[0].startswith("speech 96 ms, loudness 0.25")
+    assert "paused" in notes[1] and "second look heard nothing" in notes[2]
