@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -62,8 +63,11 @@ class LlamaServer:
 
     def start(self, timeout: float = 180) -> None:
         with socket.socket() as probe:
-            if probe.connect_ex((HOST, self._port)) == 0:
-                raise LlmError(f"Port {self._port} is already in use; not talking to an unknown server")
+            busy = probe.connect_ex((HOST, self._port)) == 0
+        if busy:
+            if self._serves_our_model():
+                return  # Adam's other half started it; it is not ours to stop
+            raise LlmError(f"Port {self._port} is already in use; not talking to an unknown server")
         with self._log.open("wb") as log:
             self._process = subprocess.Popen(self._args, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + timeout
@@ -77,6 +81,14 @@ class LlamaServer:
                 time.sleep(0.25)
         self.stop()
         raise LlmError(f"llama-server did not become ready; see {self._log}")
+
+    def _serves_our_model(self) -> bool:
+        try:
+            with self._http.open(f"{self._url}/v1/models", timeout=5) as response:
+                served = json.load(response)["data"][0]["id"]
+        except (OSError, ValueError, KeyError, IndexError):
+            return False
+        return Path(served) == Path(self._args[2])
 
     @property
     def gpu_layers(self) -> tuple[int, int]:
@@ -95,7 +107,14 @@ class LlamaServer:
         request = urllib.request.Request(
             f"{self._url}/v1/chat/completions", json.dumps(body).encode(),
             {"Content-Type": "application/json"})
-        with self._http.open(request, timeout=120) as response:
+        try:
+            response = self._http.open(request, timeout=120)
+        except urllib.error.URLError as e:
+            if self._process or not isinstance(e.reason, ConnectionRefusedError):
+                raise
+            self.start()  # whoever was sharing theirs has closed it
+            response = self._http.open(request, timeout=120)
+        with response:
             yield from parse_sse(response)
 
     def stop(self) -> None:
