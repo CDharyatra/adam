@@ -14,7 +14,8 @@ _SCALES = {"thousand": 1000, "lakh": 100_000, "million": 1_000_000, "crore": 10_
 _OPERATIONS = {"plus": "+", "+": "+", "minus": "-", "-": "-", "times": "*", "x": "*", "*": "*",
                "multiplied by": "*", "into": "*", "divided by": "/", "over": "/", "/": "/"}
 _SUM = re.compile(
-    r"\s*(?:what(?:'s| is)|calculate|how much is)\s+(.+?)\s*(?<![a-z])"
+    r"\s*(?:(?:hey |ok |okay )?adam[,!]? )?(?:(?:what(?:'?s| is)?|calculate|how much is)\s+)?"
+    r"(.+?)\s*(?<![a-z])"
     r"(plus|minus|times|multiplied by|divided by|into|over|x|[+*/-])(?![a-z])\s*(.+?)[\s?.!]*",
     re.IGNORECASE)
 

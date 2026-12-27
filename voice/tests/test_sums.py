@@ -33,3 +33,12 @@ def test_anything_else_is_left_to_the_model(tmp_path, words):
 def test_the_model_is_not_given_this_as_a_tool(tmp_path):
     names = [s["function"]["name"] for s in load(Context(Store(tmp_path / "a.db"))).specs()]
     assert "calculate" not in names
+
+
+@pytest.mark.parametrize("words", ["What seven times six", "seven times six", "whats 7 times 6?",
+                                   "Adam, what's seven times six"])
+def test_the_ways_a_recogniser_writes_it(tmp_path, words):
+    from adam_voice.capabilities import Context, load
+    from adam_voice.store import Store
+    box = load(Context(Store(tmp_path / "a.db")))
+    assert [box.run(call) for call in box.intercept(words) if call.name == "calculate"] == ["42."]
