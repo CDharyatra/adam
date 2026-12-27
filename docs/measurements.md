@@ -170,3 +170,15 @@ Synthetic voices only; not yet tried with the user's voice.
 - Ctrl+Alt+A is covered by a unit test; a real key press is not tested.
 - 88 tests pass; the model-server test could not run while another Adam held
   port 8137.
+
+## Milestone 6a: actions and notes (2026-12-27)
+
+Real model (Qwen3.5 4B) through the real reply code; apps and keys faked,
+temporary database. Not tried by voice.
+
+- Tool choice alone: 20/20 spoken-style requests (tool call in 0.2-1.0 s).
+- A 20-turn conversation found two wrong actions: "Open photoshop" opened the
+  previous app, and "Set a timer" invented one hour. Both are now checked in
+  code against the user's words; the rerun was correct.
+- A timer rang in the real app. The listed apps are installed. Real app
+  launching and media/volume key presses were not exercised.

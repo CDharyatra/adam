@@ -6,10 +6,12 @@ import argparse
 import msvcrt
 import tempfile
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 
+from .actions import build_toolbox
 from .config import MissingModel, load_config
 from .conversation import converse
 from .echo import EchoCanceller, needs_echo_cancel
@@ -19,6 +21,7 @@ from .mic import MicError, Microphone
 from .responder import Responder
 from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
+from .store import Store
 from .stages.kws import KeywordSpotter
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
@@ -86,9 +89,12 @@ def main(argv=None) -> int:
         tts.synthesize("Ready.")
         "".join(server.stream([{"role": "user", "content": "Hi"}], max_tokens=1))
 
+        store = Store(ROOT / "data" / "adam.db")
+        toolbox = build_toolbox(store, config["apps"])
         with SilentPlayer() if args.mute else Speaker() as player:
-            responder = Responder(lambda m: server.stream(m, max_tokens=200), tts.synthesize,
-                                  player, on_chunk=lambda text: print(f"  ADAM: {text}"))
+            responder = Responder(
+                lambda m: server.stream(m, max_tokens=200, tools=toolbox.specs()), tts.synthesize,
+                player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox)
             if args.text:
                 for text in args.text:
                     print(f"  YOU: {text}")
@@ -137,6 +143,7 @@ def main(argv=None) -> int:
                          spotter=spotter,
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
                          key_pressed=key_pressed, wake=wake, on_wake=on_wake,
+                         alerts=lambda: store.due(datetime.now()),
                          on_sleep=lambda: print("  (asleep)"),
                          note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)
     except KeyboardInterrupt:

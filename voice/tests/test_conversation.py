@@ -18,6 +18,14 @@ class Player:
 class Responder:
     def __init__(self, player):
         self.player, self.asked, self.cancels, self.busy = player, [], 0, False
+        self.awaiting, self.announced = False, []
+
+    def announce(self, text):
+        self.announced.append(text)
+        self.busy = True
+
+    def drop_pending(self):
+        self.awaiting = False
 
     def respond(self, text):
         self.asked.append(text)

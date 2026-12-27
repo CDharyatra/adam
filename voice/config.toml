@@ -17,6 +17,18 @@ dir = "kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 [wake]
 hotkey = "ctrl+alt+a"
 
+[apps]  # the only things Adam may open
+spotify = "spotify:"
+notepad = "notepad.exe"
+calculator = "calc.exe"
+settings = "ms-settings:"
+"file explorer" = "explorer.exe"
+"vs code" = "vscode:"
+chrome = "chrome.exe"
+youtube = "https://www.youtube.com"
+gmail = "https://mail.google.com"
+github = "https://github.com"
+
 [llm]
 server = "llama/llama-server.exe"
 model = "llm/Qwen3.5-4B-Q4_K_M.gguf"

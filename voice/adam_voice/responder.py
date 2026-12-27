@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import queue
 import threading
 import time
@@ -9,25 +10,36 @@ from collections.abc import Callable
 from datetime import datetime
 
 from .splitter import ClauseSplitter
+from .tools import Confirm, ToolCall, is_no, is_yes
 
 SYSTEM = (
     "You are Adam, a voice assistant running on the user's own laptop. Reply in one to three "
     "short spoken sentences, without lists or markdown. Answer questions, including how-to "
-    "questions, directly from your knowledge and do not mention your limits. The one exception: "
-    "you have no tools yet, so if the user tells you to operate the laptop (open an app, set a "
-    "timer, send a message, play media), say you cannot do that yet and never claim it was done. "
-    "The transcript may contain recognition mistakes."
+    "questions, directly from your knowledge and do not mention your limits. "
+    "The transcript may contain recognition mistakes. "
 )
+NO_TOOLS = (
+    "You have no tools, so if the user tells you to operate the laptop (open an app, set a "
+    "timer, send a message, play media), say you cannot do that yet and never claim it was done."
+)
+TOOLS = (
+    "You act on the laptop only through the tools. Call a tool only when the user asks for that "
+    "action; if a needed detail is missing, ask for it. Never claim you did something without "
+    "calling a tool for it. You cannot send messages or email yet."
+)
+CONFIRM_S = 20  # how long a yes counts
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
 
 
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
-                 keep_turns: int = 8):
+                 keep_turns: int = 8, toolbox=None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
-        self._keep = keep_turns * 2
+        self._keep, self._toolbox = keep_turns, toolbox
+        self._pending: Confirm | None = None
+        self.pending_until = 0.0
         self._generation = 0
         self._worker: threading.Thread | None = None
         self.history: list[dict] = []
@@ -38,6 +50,23 @@ class Responder:
     def busy(self) -> bool:
         return bool(self._worker and self._worker.is_alive()) or not self._player.idle
 
+    @property
+    def awaiting(self) -> bool:
+        """A question is waiting for a yes or no."""
+        return bool(self._pending) and time.monotonic() < self.pending_until
+
+    def drop_pending(self) -> None:
+        self._pending = None
+
+    def announce(self, text: str) -> None:
+        """Say something nobody asked for, such as a timer going off."""
+        self.cancel()
+        self.wait()
+        self._player.started.clear()
+        self.marks = {}
+        self._worker = threading.Thread(target=self._say, args=(text, self._generation), daemon=True)
+        self._worker.start()
+
     def respond(self, text: str) -> None:
         self.cancel()
         self.wait()
@@ -45,7 +74,15 @@ class Responder:
         if self.unanswered:
             text, self.unanswered = f"{self.unanswered} {text}", None
         self.marks = {"start": time.perf_counter()}
-        self._worker = threading.Thread(target=self._run, args=(text, self._generation), daemon=True)
+        answer = None
+        if self.awaiting:  # anything but a plain yes leaves things as they are
+            if is_yes(text):
+                answer = self._pending.do
+            elif is_no(text):
+                answer = lambda: "Okay, I left it."
+        self._pending = None
+        self._worker = threading.Thread(target=self._run, args=(text, self._generation, answer),
+                                        daemon=True)
         self._worker.start()
 
     def cancel(self) -> None:
@@ -60,13 +97,17 @@ class Responder:
     def _mark(self, name: str) -> None:
         self.marks.setdefault(name, time.perf_counter())
 
-    def _produce(self, messages, generation, chunks: queue.Queue, errors: list) -> None:
+    def _produce(self, messages, generation, chunks: queue.Queue, errors: list,
+                 actions: list) -> None:
+        said = messages[-1]["content"]
         splitter = ClauseSplitter()
         try:
             for delta in self._llm(messages):
                 if generation != self._generation:
                     return
                 self._mark("first_token")
+                if isinstance(delta, ToolCall):
+                    delta = f"{self._act(delta, said, actions)}\n"
                 for chunk in splitter.feed(delta):
                     chunks.put(chunk)
             for chunk in splitter.flush():
@@ -76,16 +117,30 @@ class Responder:
         finally:
             chunks.put(_DONE)
 
-    def _run(self, text: str, generation: int) -> None:
+    def _act(self, call: ToolCall, said: str, actions: list) -> str:
+        result = self._toolbox.run(call, said)
+        if isinstance(result, Confirm):
+            self._pending, self.pending_until = result, time.monotonic() + CONFIRM_S
+            result = result.question
+        actions.append((call, result))
+        return result
+
+    def _run(self, text: str, generation: int, answer=None) -> None:
         local = datetime.now().astimezone()
         offset = local.strftime("%z")
         now = (f"{local:%A %d %B %Y, %H:%M}, local time on this laptop "
                f"({local.tzname()}, UTC{offset[:3]}:{offset[3:]})")
-        messages = [{"role": "system", "content": f"{SYSTEM} It is now {now}."},
+        rules = TOOLS if self._toolbox else NO_TOOLS
+        messages = [{"role": "system", "content": f"{SYSTEM}{rules} It is now {now}."},
                     *self.history, {"role": "user", "content": text}]
-        chunks, errors = queue.Queue(), []
-        threading.Thread(target=self._produce, args=(messages, generation, chunks, errors),
-                         daemon=True).start()
+        chunks, errors, actions = queue.Queue(), [], []
+        if answer:  # the reply to a yes or no needs no model
+            chunks.put(answer())
+            chunks.put(_DONE)
+        else:
+            threading.Thread(target=self._produce,
+                             args=(messages, generation, chunks, errors, actions),
+                             daemon=True).start()
         while (chunk := chunks.get()) is not _DONE and generation == self._generation:
             self._say(chunk, generation)
         if errors:
@@ -94,12 +149,25 @@ class Responder:
         while not self._player.idle and generation == self._generation:
             time.sleep(0.02)
         heard = " ".join(t for t in self._player.started if t != FAILED)
-        if heard:  # keep only what was actually played
+        if self._pending:  # the time to say yes starts when the question has been said
+            self.pending_until = time.monotonic() + CONFIRM_S
+        if actions:  # it happened, whether or not the result was heard
+            self.history.append({"role": "user", "content": text})
+            for call, result in actions:
+                call_id = f"call{len(self.history)}"
+                self.history += [
+                    {"role": "assistant", "content": "", "tool_calls": [{
+                        "id": call_id, "type": "function", "function": {
+                            "name": call.name, "arguments": json.dumps(call.arguments or {})}}]},
+                    {"role": "tool", "tool_call_id": call_id, "content": result}]
+        elif heard:  # keep only what was actually played
             self.history += [{"role": "user", "content": text},
                              {"role": "assistant", "content": heard}]
-            del self.history[:-self._keep]
         elif generation != self._generation:
             self.unanswered = text
+        asked = [i for i, m in enumerate(self.history) if m["role"] == "user"]
+        if len(asked) > self._keep:
+            del self.history[:asked[-self._keep]]
 
     def _say(self, chunk: str, generation: int) -> None:
         try:

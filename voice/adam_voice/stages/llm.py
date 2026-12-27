@@ -11,6 +11,8 @@ import urllib.request
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
+from ..tools import ToolCall
+
 HOST = "127.0.0.1"
 
 
@@ -18,20 +20,32 @@ class LlmError(Exception):
     pass
 
 
-def parse_sse(lines: Iterable[bytes]) -> Iterator[str]:
-    """Yield reply text only; reasoning is never passed on to speech."""
+def parse_sse(lines: Iterable[bytes]) -> Iterator[str | ToolCall]:
+    """Yield reply text, then any tool calls; reasoning is never passed on."""
+    calls: dict[int, list[str]] = {}  # index -> [name, argument text]
     for line in lines:
         if not line.startswith(b"data: "):
             continue
         body = line[6:].strip()
         if body == b"[DONE]":
-            return
+            break
         event = json.loads(body)
         if "error" in event:
             raise LlmError(event["error"].get("message", "server error"))
         for choice in event.get("choices", []):
-            if text := choice.get("delta", {}).get("content"):
+            delta = choice.get("delta", {})
+            if text := delta.get("content"):
                 yield text
+            for piece in delta.get("tool_calls") or []:
+                call = calls.setdefault(piece.get("index", 0), ["", ""])
+                function = piece.get("function", {})
+                call[0] += function.get("name") or ""
+                call[1] += function.get("arguments") or ""
+    for name, arguments in calls.values():
+        try:
+            yield ToolCall(name, json.loads(arguments or "{}"))
+        except json.JSONDecodeError:
+            yield ToolCall(name, None)
 
 
 class LlamaServer:
@@ -70,9 +84,12 @@ class LlamaServer:
                           self._log.read_text(encoding="utf-8", errors="replace"))
         return (int(found[1]), int(found[2])) if found else (0, 1)
 
-    def stream(self, messages: list[dict], max_tokens: int = 512) -> Iterator[str]:
+    def stream(self, messages: list[dict], max_tokens: int = 512,
+               tools: list[dict] | None = None) -> Iterator[str | ToolCall]:
         body = {"messages": messages, "stream": True, "max_tokens": max_tokens,
                 "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}}
+        if tools:
+            body.update(tools=tools, temperature=0.3)  # steadier choice of tool
         request = urllib.request.Request(
             f"{self._url}/v1/chat/completions", json.dumps(body).encode(),
             {"Content-Type": "application/json"})

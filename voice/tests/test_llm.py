@@ -6,6 +6,7 @@ import pytest
 from adam_voice.config import load_config
 from adam_voice.setup import ROOT
 from adam_voice.stages.llm import LlamaServer, LlmError, parse_sse
+from adam_voice.tools import ToolCall
 
 
 def chunk(**delta):
@@ -51,3 +52,13 @@ def test_server_answers_on_gpu_without_reasoning(tmp_path):
         assert done == total
     finally:
         server.stop()
+
+
+def test_parse_sse_joins_a_tool_call_from_its_pieces():
+    def call(**function):
+        return chunk(tool_calls=[{"index": 0, "function": function}])
+
+    lines = [call(name="set_timer", arguments="{"), call(arguments='"minutes": 5}'), b"data: [DONE]\n"]
+    assert list(parse_sse(lines)) == [ToolCall("set_timer", {"minutes": 5})]
+    assert list(parse_sse([call(name="media", arguments="{oops"), b"data: [DONE]\n"])) == [
+        ToolCall("media", None)]

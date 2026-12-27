@@ -8,6 +8,7 @@ from collections import deque
 import numpy as np
 
 from .listen import Final
+from .tools import is_no, is_yes
 from .turns import FRAME_S
 
 TAIL_FRAMES = 10                        # half-duplex: ignore 0.3 s after playback
@@ -53,11 +54,13 @@ def is_stop(heard: str) -> bool:
 
 def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
              recheck=lambda: "", key_pressed=lambda: False, note=None,
-             spotter=None, wake=None, on_wake=lambda: None, on_sleep=lambda: None) -> None:
+             spotter=None, wake=None, on_wake=lambda: None, on_sleep=lambda: None,
+             alerts=None) -> None:
     """recheck: transcript of the latest raw audio. key_pressed: the stop key.
     note: called with what was picked up while speaking (--debug).
     spotter: hears "stop" by itself; only safe when the microphone hears no echo.
-    wake: hears \"Hey Adam\"; without it Adam is always listening."""
+    wake: hears \"Hey Adam\"; without it Adam is always listening.
+    alerts: returns what has come due (timers) and must be announced."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
@@ -80,6 +83,7 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
         misheard, stopped = stopped and len(words(text).split()) <= 2, False
         if misheard or is_stop(text):
             responder.unanswered = None
+            responder.drop_pending()
             return
         asked_at = listener.last_speech
         responder.respond(text)
@@ -91,6 +95,7 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
         nonlocal speaking, paused
         responder.cancel()  # flushes playback, so any pause is over too
         responder.unanswered = None
+        responder.drop_pending()
         speaking = paused = False
 
     def measure(frame) -> None:
@@ -122,6 +127,15 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
 
     for frame in frames:
         pressed = key_pressed()
+        if alerts and not speaking and not listener.active and (due := alerts()):
+            responder.announce(" ".join(due))
+            speaking, playing, tail = True, 0, TAIL_FRAMES
+            if asleep:  # stay awake, so "stop" works
+                asleep, quiet = False, 0
+                listener.reset()
+            if spotter:
+                spotter.reset()
+            continue
         if asleep:
             recent.append(frame)
             woken = wake.feed(frame)
@@ -182,7 +196,8 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             measure(frame)
             if event:
                 note(f"words: {event.text}")
-        if event and interrupts(event.text, player.started):
+        answering = event and responder.awaiting and (is_yes(event.text) or is_no(event.text))
+        if event and (answering or interrupts(event.text, player.started)):
             responder.cancel()  # flushes playback, so the pause is over too
             speaking = paused = False
             on_event(event)
