@@ -36,8 +36,9 @@ def test_open_on_the_phone_without_naming_it(tmp_path):
     ({"status": "missing"}, "Youtube isn't installed on your phone."),
     ({"status": "ambiguous", "options": ["YouTube", "YouTube Music"]},
      "Which one: YouTube or YouTube Music?"),
-    ({"status": "background"}, "Keep Adam on your screen while you ask, or Android won't let it "
-                               "open other apps."),
+    ({"status": "background"}, "Android won't let me open that from the background. Open "
+                               "Adam and allow it to appear on top."),
+    ({"status": "launched"}, "Opening Youtube, though I can't see your screen to check."),
     ({"status": "failed", "label": "YouTube"}, "I couldn't open YouTube on your phone."),
     (None, "I asked your phone to open Youtube, but it didn't say whether it did."),
 ])

@@ -64,7 +64,7 @@ def capabilities(context) -> list[Capability]:
 
         def outcome() -> Status:
             status = answer.get("status")
-            if status in ("opened", "website"):
+            if status in ("opened", "website", "launched"):
                 request.memory.setdefault("opened", set()).add((key, "phone"))
                 return Status.DONE
             return Status.FAILED if status else Status.UNCONFIRMED
@@ -73,6 +73,8 @@ def capabilities(context) -> list[Capability]:
             status, name = answer["status"], answer.get("label") or _spoken(key)
             if status == "opened":
                 return Said(and_more(f"I opened {name} on your phone."))
+            if status == "launched":
+                return Said(f"Opening {name}, though I can't see your screen to check.")
             if status == "website":
                 return Said(f"{name} isn't installed on your phone, so I opened its website.")
             if status == "ambiguous":
@@ -80,8 +82,8 @@ def capabilities(context) -> list[Capability]:
             if status == "missing":
                 return Said(f"{name} isn't installed on your phone.", ok=False)
             if status == "background":
-                return Said("Keep Adam on your screen while you ask, or Android won't let it "
-                            "open other apps.", ok=False)
+                return Said("Android won't let me open that from the background. Open Adam and "
+                            "allow it to appear on top.", ok=False)
             return Said(f"I couldn't open {name} on your phone.", ok=False)
 
         return Action(key, ask, "", f"I asked your phone to open {_spoken(key)}, "

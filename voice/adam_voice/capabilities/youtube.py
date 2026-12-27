@@ -46,10 +46,22 @@ def capabilities(context) -> list[Capability]:
             return Said("The app on your phone can't open searches yet. Update it.", ok=False)
         answer: dict = {}
         order = {"action": "open_link", "name": "youtube", "url": url}
+        def report() -> Said:
+            status = answer.get("status")
+            if status == "opened":
+                return Said(done)
+            if status == "launched":
+                return Said(f"Searching YouTube for {query}, though I can't see your screen "
+                            "to check.")
+            if status == "background":
+                return Said("Android won't let me open that from the background. Open Adam and "
+                            "allow it to appear on top.", ok=False)
+            return Said("I couldn't search on your phone.", ok=False)
+
         return Action("youtube", lambda: answer.update(request.perform(order) or {}), done,
                       "I asked your phone to search, but it didn't say whether it did.",
-                      verify=lambda: Status.DONE if answer.get("status") == "opened"
-                      else Status.UNCONFIRMED, content=query, device="phone")
+                      verify=lambda: Status.DONE if answer else Status.UNCONFIRMED,
+                      report=report, content=query, device="phone")
 
     def asked(said: str) -> list[dict]:
         follows.clear()
