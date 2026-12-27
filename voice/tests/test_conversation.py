@@ -197,3 +197,38 @@ def test_asking_to_stop_in_a_sentence_also_gets_no_reply():
         assert is_stop(said), said
     for said in ("Stop the timer.", "I want to know where the train stops.", "I want you to."):
         assert not is_stop(said), said
+
+
+class Spotter:
+    def __init__(self, *at):
+        self.at, self.seen, self.resets = set(at), 0, 0
+
+    def feed(self, frame):
+        self.seen += 1
+        return frame in self.at
+
+    def reset(self):
+        self.resets += 1
+
+
+def test_spotted_stop_cancels_even_before_the_recogniser_has_words():
+    _, responder, listener, _ = run({}, speaking="Tokyo is huge.", spotter=Spotter(3))
+    assert responder.cancels == 1 and responder.asked == ["question"]
+
+
+def test_a_misheard_word_after_a_spotted_stop_is_not_answered():
+    _, responder, _, events = run({LATE: (True, None), LATE + 5: (False, Final("Top.", "complete"))},
+                                  speaking="Tokyo.", spotter=Spotter(LATE + 2))
+    assert responder.cancels == 1 and responder.asked == ["question"]
+
+
+def test_a_new_question_after_stop_is_still_answered():
+    said = "Stop, tell me about Jaipur."
+    _, responder, _, _ = run({LATE: (True, None), LATE + 9: (False, Final(said, "complete"))},
+                             speaking="Tokyo.", spotter=Spotter(LATE + 2))
+    assert responder.asked == ["question", said]
+
+
+def test_spotter_is_ignored_while_adam_says_stop_itself():
+    _, responder, _, _ = run({}, speaking="The train does not stop here.", spotter=Spotter(3))
+    assert responder.cancels == 0

@@ -11,6 +11,9 @@ model = "turn/smart-turn-v3.2-cpu.onnx"
 dir = "stt"
 threads = 4
 
+[kws]
+dir = "kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+
 [llm]
 server = "llama/llama-server.exe"
 model = "llm/Qwen3.5-4B-Q4_K_M.gguf"

@@ -92,3 +92,13 @@ url = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files
 size = 28214398
 sha256 = "unverified"
 dest = "tts/voices-v1.0.bin"
+
+# Keyword spotter. Its README says Apache-2.0. Trained on GigaSpeech, whose audio
+# is non-commercial: recheck before any commercial use.
+[[asset]]
+name = "kws"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"
+size = 17626723
+sha256 = "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a"
+dest = "kws"
+unpack = true

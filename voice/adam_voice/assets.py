@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import tarfile
 import tomllib
 import urllib.request
 import zipfile
@@ -77,17 +78,28 @@ def ensure(asset: Asset, root: Path, open_url=_open_url) -> Path:
     stamp = asset.sha256 or str(asset.size)
     if marker.is_file() and marker.read_text() == stamp:
         return dest
-    archive = dest.parent / f"{asset.name}.zip.partial"
+    archive = dest.parent / f"{asset.name}.archive.partial"
     _download(asset, archive, open_url)
     try:
+        marker.unlink(missing_ok=True)
+        _unpack(asset, archive, dest)
+        marker.write_text(stamp)
+    finally:
+        archive.unlink(missing_ok=True)
+    return dest
+
+
+def _unpack(asset: Asset, archive: Path, dest: Path) -> None:
+    if zipfile.is_zipfile(archive):
         with zipfile.ZipFile(archive) as z:
             base = dest.resolve()
             for member in z.namelist():
                 if not (base / member).resolve().is_relative_to(base):
                     raise AssetError(f"{asset.name}: unsafe path in archive: {member}")
-            marker.unlink(missing_ok=True)
             z.extractall(dest)
-        marker.write_text(stamp)
-    finally:
-        archive.unlink(missing_ok=True)
-    return dest
+        return
+    try:
+        with tarfile.open(archive) as t:
+            t.extractall(dest, filter="data")  # rejects paths and links that escape dest
+    except tarfile.TarError as e:
+        raise AssetError(f"{asset.name}: cannot unpack: {e}") from e

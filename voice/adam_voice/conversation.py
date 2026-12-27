@@ -38,23 +38,29 @@ def is_stop(heard: str) -> bool:
 
 
 def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
-             recheck=lambda: "", key_pressed=lambda: False, note=None) -> None:
+             recheck=lambda: "", key_pressed=lambda: False, note=None,
+             spotter=None) -> None:
     """recheck: transcript of the latest raw audio. key_pressed: the stop key.
-    note: called with what was picked up while speaking (--debug)."""
+    note: called with what was picked up while speaking (--debug).
+    spotter: hears "stop" by itself; only safe when the microphone hears no echo."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
     asked_at = 0.0
     heard_frames, loudest = 0, 0.0
+    stopped = False  # the turn in progress is the "stop" already acted on
 
     def answer(event: Final) -> None:
-        nonlocal speaking, playing, tail, asked_at
-        if is_stop(event.text):
+        nonlocal speaking, playing, tail, asked_at, stopped
+        misheard, stopped = stopped and len(words(event.text).split()) <= 2, False
+        if misheard or is_stop(event.text):
             responder.unanswered = None
             return
         asked_at = listener.last_speech
         responder.respond(event.text)
         speaking, playing, tail = True, 0, TAIL_FRAMES
+        if spotter:
+            spotter.reset()
 
     def silence() -> None:
         nonlocal speaking, paused
@@ -83,6 +89,12 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             silence()
             listener.reset()
             continue
+        if (spotter and speaking and barge and spotter.feed(frame)
+                and "stop" not in words(" ".join(player.started)).split()):
+            if note:
+                note("heard the stop word")
+            silence()
+            stopped = True
         if speaking and not paused and not responder.busy and not (barge and listener.active):
             if not barge:
                 tail -= 1
@@ -99,6 +111,8 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
                 on_event(event)
                 if isinstance(event, Final):
                     answer(event)
+            elif not listener.active:
+                stopped = False
             continue
         if not barge:
             tail = TAIL_FRAMES

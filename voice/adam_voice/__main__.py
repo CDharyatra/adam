@@ -18,6 +18,7 @@ from .mic import MicError, Microphone
 from .responder import Responder
 from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
+from .stages.kws import StopSpotter
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
 
@@ -91,6 +92,7 @@ def main(argv=None) -> int:
                 print(f"Listening on: {mic.name}. Ctrl+C to stop. Nothing is saved.")
                 print("Press Enter or Space to cut Adam off.")
                 recent = deque(maxlen=RAW_FRAMES)
+                spotter = None
                 frames = keeping(mic, recent)
                 if not args.mute:
                     cancel = needs_echo_cancel(args.echo, player.name)
@@ -102,9 +104,12 @@ def main(argv=None) -> int:
                         frames = map(canceller.clean, frames)
                     elif listener:
                         listener.no_echo()
+                        spotter = StopSpotter(config.require(config["kws"]["dir"])[0],
+                                              ROOT / "keywords_stop.txt")
                 converse(frames, listener, responder, player, show,
                          lambda at: print(timing(responder.marks, at, "you stopped")),
                          barge=not (args.no_barge or args.mute),
+                         spotter=spotter,
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
                          key_pressed=enter_pressed,
                          note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)

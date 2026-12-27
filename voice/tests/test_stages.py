@@ -105,3 +105,29 @@ def test_a_single_short_word_is_not_lost():
         stt.start()
         stt.feed(resample(samples, rate, 16000))
         assert stt.finish(), word
+
+
+@pytest.fixture(scope="module")
+def spotter():
+    from adam_voice.stages.kws import StopSpotter
+    return StopSpotter(config.require(config["kws"]["dir"])[0], ROOT / "keywords_stop.txt")
+
+
+@pytest.fixture(scope="module")
+def tts():
+    from adam_voice.stages.tts import KokoroTts
+    cfg = config["tts"]
+    return KokoroTts(*config.require(cfg["model"], cfg["voices"]), cfg["voice"])
+
+
+@models
+def test_stop_is_spotted_in_a_fast_quiet_word_and_not_in_other_speech(spotter, tts):
+    def fires(text, speed=1.0, volume=1.0):
+        spotter.reset()
+        audio, rate = tts._kokoro.create(text, voice="am_michael", speed=speed, lang="en-us")
+        audio = volume * np.interp(np.arange(0, len(audio), rate / 16000), np.arange(len(audio)), audio)
+        audio = np.concatenate([np.zeros(16000), audio, np.zeros(16000)]).astype(np.float32)
+        return any([spotter.feed(audio[i:i + 512]) for i in range(0, len(audio) - 511, 512)])
+
+    assert fires("Stop.") and fires("Stop.", speed=1.3, volume=0.1)
+    assert not fires("Tell me about Tokyo and its trains.")

@@ -142,3 +142,18 @@ listening. Synthetic replay: "Stop" caught 11/12 at normal and quiet volume
 (unchanged; the miss is the recogniser returning no words for a fast "Stop").
 The synthetic words are longer than 256 ms, so only a unit test covers the
 short burst. Speakers keep the 256 ms guard. Not yet retested by voice.
+
+## Stop-word detector (2026-12-27)
+
+With the 256 ms guard gone, the user's next run paused on "stop" twice without
+the dictation model returning a word. A small keyword spotter (sherpa-onnx
+Zipformer 3.3M, 18 MB; its README says Apache-2.0, trained on GigaSpeech) now
+listens for "stop" while Adam speaks, on headset output only.
+
+- Alone, synthetic voices: "Stop" 33/36; false fires 7/48 on look-alike
+  sentences, nearly all "Store it on the desktop". Stricter thresholds lost far
+  more stops.
+- Through the real loop: normal and quiet volume 12/12 (was 11/12), barely
+  audible 3/6 (was 1/6).
+- Not on laptop speakers: not measured against Adam's own echo.
+- Not yet retested by voice.

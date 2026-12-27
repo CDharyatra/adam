@@ -1,5 +1,6 @@
 import hashlib
 import io
+import tarfile
 import zipfile
 
 import pytest
@@ -70,4 +71,26 @@ def test_zip_path_traversal_rejected(tmp_path):
     with pytest.raises(AssetError):
         ensure(asset(data, dest="bin", unpack=True), tmp_path / "root", opener(data))
     assert not (tmp_path / "evil.txt").exists()
+    assert not (tmp_path / "root" / "evil.txt").exists()
+
+
+def tarball(name, content=b"x"):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:bz2") as t:
+        info = tarfile.TarInfo(name)
+        info.size = len(content)
+        t.addfile(info, io.BytesIO(content))
+    return buf.getvalue()
+
+
+def test_tar_is_unpacked_into_dest(tmp_path):
+    data = tarball("model/tokens.txt")
+    out = ensure(asset(data, dest="kws", unpack=True), tmp_path, opener(data))
+    assert (out / "model" / "tokens.txt").read_bytes() == b"x"
+
+
+def test_tar_path_traversal_rejected(tmp_path):
+    data = tarball("../evil.txt")
+    with pytest.raises(AssetError):
+        ensure(asset(data, dest="kws", unpack=True), tmp_path / "root", opener(data))
     assert not (tmp_path / "root" / "evil.txt").exists()
