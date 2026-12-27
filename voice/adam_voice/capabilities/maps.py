@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from ..places.index import distance_km
 from ..places.resolve import Ask, Found, Missing, Resolver, label, on_the_way, parse
-from ..tools import Action, Capability, Said, Status
+from ..tools import BEHIND, Action, Capability, Said, Status
 
 MAX_STOPS = 3  # what Maps links take in a phone browser; nine elsewhere
 
@@ -104,7 +104,9 @@ def capabilities(context) -> list[Capability]:
             return Action(destination["name"], show, said, said, content=content,
                           verify=lambda: Status.NEEDS_TAP, needs_tap=f"{said} Tap Open in Maps.",
                           device="phone")
-        return Action(destination["name"], show, said, said, content=content)
+        return Action(destination["name"], show, said, said, content=content,
+                      verify=lambda: context.show({"active": "Google Maps"}),
+                      behind=f"{said} {BEHIND}")
 
     def guarded(work):
         def run(*args, **kwargs):

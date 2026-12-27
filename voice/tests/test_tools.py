@@ -5,20 +5,24 @@ import pytest
 from adam_voice.actionlog import ActionLog
 from adam_voice.capabilities import Context, load
 from adam_voice.store import Store
+from adam_voice.screen import Window
 from adam_voice.tools import Action, Capability, Confirm, Status, ToolCall, Toolbox
+
+SPOTIFY = Window(9, "Spotify Premium", "Spotify.exe")
 
 NOW = datetime(2026, 12, 27, 7, 0)
 APPS = {"spotify": {"open": "spotify:", "process": "Spotify.exe"},
-        "youtube": {"open": "https://youtube.com", "window": "YouTube"},
+        "youtube": {"open": "https://youtube.com", "site": "YouTube"},
         "file explorer": {"open": "explorer.exe"}}
 
 
 def context(tmp_path, **extra):
     opened, keys, ran = [], [], []
-    seen = {"titles": [], "processes": []}
+    seen = {"windows": [], "processes": [], "allow": True}
     defaults = dict(store=Store(tmp_path / "adam.db"), apps=APPS, projects={"adam": str(tmp_path / "adam")},
                     now=lambda: NOW, start=opened.append, press=keys.append, run=ran.append,
-                    titles=lambda: seen["titles"], processes=lambda: seen["processes"],
+                    windows=lambda: seen["windows"], tabs=lambda handle: None,
+                    focus=lambda handle: seen["allow"], processes=lambda: seen["processes"],
                     code="Code.exe", timeout=0.0)
     ctx = Context(**{**defaults, **extra})
     return ctx, opened, keys, ran, seen
@@ -85,17 +89,20 @@ def test_notes_are_kept_read_back_and_deleted_after_asking(box):
 
 
 def test_only_listed_apps_open(box):
-    box.seen["processes"] = ["Spotify.exe"]
+    box.seen["windows"] = [SPOTIFY]
     assert run(box, "open", name="spotify") == "Spotify is open."
     assert "can't" in run(box, "open", name="photoshop")
-    assert box.opened == ["spotify:"]
+    assert box.opened == []  # it was already there: brought forward, not opened again
 
 
 def test_an_app_that_cannot_be_seen_is_not_called_open(box):
     assert run(box, "open", name="youtube") == "I asked Windows to open YouTube, but I can't see it yet."
     assert run(box, "open", name="file explorer") == "I asked Windows to open File Explorer."
-    box.seen["titles"] = ["lofi - YouTube - Google Chrome"]
+    assert box.opened == ["https://youtube.com", "explorer.exe"]
+    box.seen["windows"] = [Window(1, "lofi - YouTube - Google Chrome", "chrome.exe")]
     assert run(box, "open", name="youtube") == "YouTube is open."
+    box.seen["allow"] = False
+    assert run(box, "open", name="youtube") == "It's open, but I couldn't bring it to the front."
 
 
 def test_volume_and_media_keys(box):
@@ -127,7 +134,7 @@ def test_an_app_opens_only_if_the_user_named_it(box):
     call = ToolCall("open", {"name": "spotify"})
     assert box.run(call, "Open photoshop") == "I can only open: spotify, youtube, file explorer."
     assert box.opened == []
-    box.seen["processes"], box.seen["titles"] = ["Spotify.exe"], ["YouTube"]
+    box.seen["windows"] = [SPOTIFY, Window(1, "YouTube - Google Chrome", "chrome.exe")]
     for said in ("open Spotify please", "open it again", "Can you open spot ify"):
         assert box.run(call, said) == "Spotify is open.", said
     assert box.run(ToolCall("open", {"name": "youtube"}), "open you tube") == "YouTube is open."
@@ -150,7 +157,7 @@ def test_a_timer_label_that_only_repeats_the_time_is_ignored(box):
 def test_a_project_opens_in_vs_code_and_is_checked(box, tmp_path):
     assert "can't see" in run(box, "open_project", name="my Adam project")
     assert box.ran == [["Code.exe", str(tmp_path / "adam")]]
-    box.seen["titles"] = ["README.md - adam - Visual Studio Code"]
+    box.seen["windows"] = [Window(3, "README.md - adam - Visual Studio Code", "Code.exe")]
     assert run(box, "open_project", name="adam") == "The adam project is open in VS Code."
     assert run(box, "open_project", name="secrets") == "I only know these projects: adam."
 

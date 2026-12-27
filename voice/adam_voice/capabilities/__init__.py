@@ -11,7 +11,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .. import windows
+from .. import desk, screen
+from .. import windows as system
 from ..store import Store
 from ..tools import Status, Toolbox
 
@@ -47,10 +48,12 @@ class Context:
     projects: dict = field(default_factory=dict)
     now: Callable[[], datetime] = datetime.now
     start: Callable[[str], object] = os.startfile
-    press: Callable[[int], None] = windows.press
-    run: Callable[[list], None] = windows.run
-    titles: Callable[[], list] = windows.window_titles
-    processes: Callable[[], list] = windows.process_names
+    press: Callable[[int], None] = system.press
+    run: Callable[[list], None] = system.run
+    windows: Callable[[], list] = desk.windows
+    tabs: Callable[[int], list] = desk.tabs
+    focus: Callable[[int], bool] = desk.focus
+    processes: Callable[[], list] = system.process_names
     code: str | None = None
     timeout: float = 6.0  # how long to look for a window
     request: Request = field(default_factory=Request)
@@ -58,16 +61,14 @@ class Context:
     router: object = None
     saved: object = None  # SavedPlaces
 
-    def seen(self, there: Callable[[], bool]) -> Status:
+    def show(self, target: dict) -> Status:
+        """Wait for it to appear and put it in front."""
         deadline = time.monotonic() + self.timeout
-        while not there():
+        while (where := screen.bring(target, self)) is None:
             if time.monotonic() >= deadline:
                 return Status.UNCONFIRMED
             time.sleep(0.2)
-        return Status.DONE
-
-    def window(self, *words: str) -> bool:
-        return any(all(w.lower() in t.lower() for w in words) for t in self.titles())
+        return Status.DONE if where == "front" else Status.BEHIND
 
 
 def load(context: Context, log=None) -> Toolbox:

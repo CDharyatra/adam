@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .. import screen
+
 from ..tools import Action, Capability, Said, Status
 
 # Windows virtual keys, how often to press each, and what to call it
@@ -41,14 +43,25 @@ def capabilities(context) -> list[Capability]:
             return Action(key, lambda: request.links.append(
                 {"label": f"Open {_spoken(key)}", "url": app["url"]}), ready, ready,
                 verify=lambda: Status.NEEDS_TAP, needs_tap=ready, device="phone")
-        if process := app.get("process"):
-            there = lambda: process.lower() in (p.lower() for p in context.processes())
-        else:
-            there = (lambda: context.window(app["window"])) if app.get("window") else None
-        return Action(key, lambda: context.start(app["open"]), f"{_spoken(key)} is open.",
-                      f"I asked Windows to open {_spoken(key)}"
-                      + (", but I can't see it yet." if there else "."),
-                      verify=(lambda: context.seen(there)) if there else None)
+        opened = f"I asked Windows to open {_spoken(key)}"
+        target = {k: app[k] for k in ("site", "process", "title") if k in app}
+        if not target:
+            return Action(key, lambda: context.start(app["open"]), f"{opened}.", f"{opened}.")
+        already: list[str] = []
+
+        def start() -> None:
+            if where := screen.bring(target, context):  # switch to it, don't open another
+                already.append(where)
+            else:
+                context.start(app["open"])
+
+        def verify() -> Status:
+            if already:
+                return Status.DONE if already[0] == "front" else Status.BEHIND
+            return context.show(target)
+
+        return Action(key, start, f"{_spoken(key)} is open.",
+                      f"{opened}, but I can't see it yet.", verify=verify)
 
     def named(arguments: dict, said: str) -> str | None:
         """The model must not swap in another app for one it cannot open."""

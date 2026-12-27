@@ -9,6 +9,7 @@ from enum import Enum
 
 REFUSED = "Sorry, I couldn't do that."
 FAILED = "Sorry, that didn't work."
+BEHIND = "It's open, but I couldn't bring it to the front."
 _TYPES = {"integer": int, "string": str}
 
 
@@ -31,6 +32,7 @@ class Status(Enum):
     DONE = "done"  # a check saw it
     NEEDS_TAP = "needs_tap"  # ready, the user finishes it
     UNCONFIRMED = "unconfirmed"  # asked for, nothing to check it with
+    BEHIND = "behind"  # it is open, but not in front
     FAILED = "failed"
 
 
@@ -52,6 +54,7 @@ class Action:
     content: str = ""  # what is sent or saved, for the log
     question: str | None = None  # ask this, and wait for a yes, before doing it
     needs_tap: str = ""
+    behind: str = BEHIND
     device: str = "laptop"  # where it happens
 
 
@@ -128,7 +131,8 @@ class Toolbox:
         if status is Status.FAILED:
             return Said(FAILED, ok=False)
         return Said({Status.DONE: action.done, Status.NEEDS_TAP: action.needs_tap,
-                     Status.UNCONFIRMED: action.unverified}[status])
+                     Status.UNCONFIRMED: action.unverified,
+                     Status.BEHIND: action.behind}[status])
 
 
 def _said(text: str) -> set[str]:

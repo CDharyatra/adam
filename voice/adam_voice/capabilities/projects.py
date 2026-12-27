@@ -22,8 +22,8 @@ def capabilities(context) -> list[Capability]:
             key, lambda: context.run([context.code, folder]),
             f"The {key} project is open in VS Code.",
             f"I asked VS Code to open the {key} project, but I can't see it yet.",
-            verify=lambda: context.seen(
-                lambda: context.window(Path(folder).name, "Visual Studio Code")),
+            verify=lambda: context.show(
+                {"process": "Code.exe", "title_has": (Path(folder).name, "Visual Studio Code")}),
             content=folder)
 
     return [Capability(
