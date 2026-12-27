@@ -1,0 +1,49 @@
+"""One planner for every paired phone, with a conversation of its own for each."""
+
+from __future__ import annotations
+
+import threading
+
+from ..capabilities import Context, Request
+from ..responder import Responder
+
+
+class _Collect:
+    """A player that plays nothing: the text goes back to the phone."""
+    idle = True
+
+    def __init__(self):
+        self.started: list[str] = []
+
+    def play(self, samples, text) -> None:
+        self.started.append(text)
+
+    def flush(self) -> None:
+        pass
+
+
+class Brain:
+    def __init__(self, llm_stream, context: Context, toolbox, regions=lambda: []):
+        self._llm, self._context, self._toolbox = llm_stream, context, toolbox
+        self.regions = regions
+        self._lock = threading.Lock()  # one command at a time: they share the context
+        self._talks: dict[str, Responder] = {}
+
+    def say(self, device: str, text: str, location, actions: set) -> tuple[str, bool]:
+        """(what to show, whether a yes or no is awaited)."""
+        with self._lock:
+            talk = self._talks.get(device)
+            if talk is None:
+                talk = self._talks[device] = Responder(
+                    self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox)
+            point = (location[0], location[1]) if location else None
+            self._context.request = Request(
+                "phone", point, location[2] if location else None, words=text, actions=actions)
+            talk.respond(text)
+            talk.wait()
+            return " ".join(talk._player.started), talk.awaiting
+
+    def stop(self, device: str) -> None:
+        if talk := self._talks.get(device):
+            talk.drop_pending()
+            talk.cancel()

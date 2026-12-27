@@ -28,6 +28,9 @@ def capabilities(context) -> list[Capability]:
             return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
         app = apps[key]
         request = context.request
+        if request.cannot("open_app"):
+            return Said("The app can't open things on your phone yet. "
+                        "Say on my laptop to open it there.", ok=False)
         if request.target == "phone":
             if request.device != "phone":
                 return Said("I can't send that to your phone from here.", ok=False)

@@ -108,6 +108,8 @@ def capabilities(context) -> list[Capability]:
     def guarded(work):
         def run(*args, **kwargs):
             try:
+                if context.request.cannot("maps_route"):
+                    raise Refused("The app can't open maps on your phone yet.")
                 return work(*args, **kwargs)
             except Refused as e:
                 return Said(str(e), ok=False)

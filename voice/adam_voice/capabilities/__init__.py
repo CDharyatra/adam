@@ -24,6 +24,12 @@ class Request:
     accuracy: float | None = None  # metres
     words: str = ""
     links: list = field(default_factory=list)  # for the phone to open
+    actions: set | None = None  # what the phone app can do; None: no limit stated
+
+    def cannot(self, action: str) -> bool:
+        """Would this need something on the phone that its app cannot do yet?"""
+        return (self.device == "phone" and self.target == "phone"
+                and self.actions is not None and action not in self.actions)
 
     @property
     def target(self) -> str:
