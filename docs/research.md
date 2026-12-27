@@ -172,3 +172,26 @@ TurnSense, p99lab turn-1. None changes the recommendation.
 | Pocket TTS weights | CC BY 4.0, gated download | alternative TTS |
 | Parakeet | CC BY 4.0 (credit NVIDIA) | alternative STT |
 | LiveKit turn detector | LiveKit Model License | not used |
+
+# Laptop and phone agent: existing work (2026-12-27)
+
+Shallow clones, **read, not run**. "Read" below means seen in source or README
+at the date given; nothing here was executed or benchmarked by us.
+
+| Project | Licence | Last commit | What it is | What we take | What we avoid |
+|---|---|---|---|---|---|
+| [microsoft/UFO](https://github.com/microsoft/UFO) | MIT | 2026-10-14 | Windows agent over UI Automation; per-app tool servers; multi-device "galaxy" | *Read:* a `CONFIRM` status on sensitive actions, with the pending batch copied so a yes cannot cover a later one (`app_agent_processing_strategy.py`) | A large framework built around strong models; fit with a 4B model not shown |
+| [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S) | Apache-2.0 | 2026-12-26 | Screenshot-driven computer agent | Nothing for now | *Read:* runs model-written Python with `exec` (`gui_agents/s3/cli_app.py:215`) |
+| [minitap-ai/mobile-use](https://github.com/minitap-ai/mobile-use) | Apache-2.0 | 2026-12-23 | Multi-agent Android/iOS UI agent | *Read:* a separate goal verifier that judges from the screen and rejects "typed but not submitted" (`agents/verifier/verifier.md`) | Many model calls per step |
+| [droidrun/mobilerun](https://github.com/droidrun/mobilerun) | MIT | 2026-12-12 | Phone agent with an on-phone "Portal" (accessibility) app and token | The split: thin service on the phone, brain on the computer | It has a telemetry module (the README says the framework sends none); not checked by running |
+| [HKUDS/PhoneCLI](https://github.com/HKUDS/PhoneCLI) | MIT | 2026-12-25 | Turns app navigation into replayable commands | *README:* mapped commands used 17 steps against 32 for vision only (their test). Supports fixed recipes over free clicking | Building maps of whole apps |
+| [zoos20/local-ai-phone-assistant](https://github.com/zoos20/local-ai-phone-assistant) | Apache-2.0 | 2026-11-16 | Closest to ours: Android client, local PC brain, confirmations, pinned self-signed certificate. Russian | Certificate pinning with a token; confirmation window | Its internet tunnel |
+| [codeWithNitish01/OpenUltron](https://github.com/codeWithNitish01/OpenUltron) | Apache-2.0 | 2026-12-27 | Windows and Android voice agent | Refuses banking and password apps; visible STOP | Cloud model by default; phone link over Tailscale |
+| [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | MIT | 2026-12-26 | UI Automation tools for agents | Reference for element-based control | *Read:* telemetry on by default (`__main__.py:485`); exposes shell, registry and file tools |
+| [home-assistant/intents](https://github.com/home-assistant/intents) | CC BY 4.0 | 2026-12-26 | Sentence patterns for voice commands | A possible source of test phrases | Pattern matching as the main router: the model already chose 20/20 |
+| [morluto/rea](https://github.com/morluto/rea) | MIT | 2026-12-27 | Examines built apps (Android, Electron, .NET, websites) | Its evidence labels; later, reading which links an installed app accepts | Not installed: setup changes the coding agent's configuration and adds decompilers. App terms (WhatsApp's among them) may forbid reverse engineering |
+| [huggingface/speech-to-speech](https://github.com/huggingface/speech-to-speech) | Apache-2.0 | see above | Voice pipeline | Already studied; Adam's voice layer is built | |
+
+**Conclusion.** No project read here does local voice, laptop and Android with a
+small local model and verified actions. Build our own core; borrow the ideas
+above; copy no code.

@@ -1,216 +1,159 @@
-# Adam voice: design (Phase 2, awaiting approval)
+# Adam agent: design (Phase 2, awaiting approval)
 
-Date: 2026-12-27. Background and evidence: [research.md](research.md).
-**Nothing here is built or measured yet.** Latency and memory figures are
-estimates.
+Date: 2026-12-27. Background: [capability-matrix.md](capability-matrix.md),
+[research.md](research.md). The voice layer's design is in
+[design-voice.md](design-voice.md). **Not built yet** unless marked "exists".
 
-## Goal
+## Three architectures
 
-A private, hands-free, interruptible voice assistant on this laptop that works
-with the network off. Later, the phone talks to it over the local network.
+| | A. Our own core with plug-ins **(recommended)** | B. General UI agent (UFO / mobile-use style) | C. Home Assistant as the hub |
+|---|---|---|---|
+| How it acts | A tested recipe per action; model picks and fills in | Model reads the screen and clicks | Intents and integrations; custom ones for apps |
+| Reliability with a 4B model | Highest | Low: many decisions per task | Good for its own intents |
+| New app | New plug-in file | Nothing to write, but unpredictable | New integration |
+| Phone | Our Android app | Their portal app | Their companion app |
+| Windows apps | Ours to write | Their strength | Ours to write anyway |
+| Cost | Most of our code already exists | Heavy rework, larger models | A server in a VM or container; two systems |
 
-Non-goals for now: the phone client, changing the Android app, languages other
-than English, screen/UI automation.
+B stays available as a last-resort plug-in (method 4), not the core.
 
-## (a) Cascade or (b) speech-to-speech?
-
-| | (a) VAD → STT → LLM → TTS | (b) Native speech-to-speech (Moshi etc.) |
-|---|---|---|
-| Latency | ~0.7–1.5 s (estimate) | Lowest, ~0.2 s class |
-| Quality | Good reasoning from a 4B LLM; voice is plain | Natural overlap and prosody; weaker reasoning |
-| Memory | ~4 GB GPU | 12–24 GB GPU |
-| Tool calling | Mature | Moshi: none |
-| Swap parts | Each stage separately | All or nothing |
-
-**Recommendation: (a).** (b) does not fit a 6 GB card.
-
-## Approaches to building (a)
-
-1. **Small pipeline of our own in Python (recommended).** asyncio, a few worker
-   threads, one interface per stage. Full control of echo, barge-in and
-   latency; no cloud SDKs to audit. More code for us.
-2. **Build on Pipecat.** Turn strategies and interruption come ready. Much
-   larger dependency tree, its local echo handling is thin, and offline proof
-   is harder.
-3. **Run huggingface/speech-to-speech and add tools.** Quickest demo; large
-   codebase built around a realtime server, and harder to make ours.
-
-## Models (all loaded together)
-
-| Stage | Choice | Runs on | Download | Licence | Alternative |
-|---|---|---|---|---|---|
-| Echo cancel | WebRTC AEC3 (`pywebrtc-audio` 0.2.0) | CPU | <5 MB | Apache-2.0 wrapper | headset (no echo) |
-| VAD | Silero VAD | CPU | ~2 MB | MIT | |
-| Turn end | Smart Turn v3.2 | CPU | 9 MB | BSD-2 | silence timer |
-| Wake word | sherpa-onnx KWS 3.3M, "hey adam" | CPU | 18 MB | Apache-2.0 runtime; model licence to confirm | trained openWakeWord |
-| STT | Nemotron Speech Streaming EN 0.6B int8 (sherpa-onnx 2.0.4) | CPU | 662 MB | NVIDIA Open Model | Parakeet TDT 0.6B v2 int8, 660 MB, CC BY 4.0 (not truly streaming) |
-| LLM | Qwen3.5 4B Q4_K_M, thinking off (llama.cpp server) | GPU | 2.74 GB | Apache-2.0 | Qwen3.5 2B; Gemma 4 E2B; your installed qwen3:4b |
-| TTS | Kokoro 82M | CPU first, GPU if too slow | ~350 MB | Apache-2.0 weights; **GPL phonemizer** | see decision 1 |
-
-Also: llama.cpp CUDA build ~0.6 GB, Python packages ~0.5 GB.
-**Total download about 4.8 GB**, all on D:.
-
-Memory estimate: GPU 3.5–4.2 GB for the LLM with an 8k context (only 3.8 GB was
-free today, so close GPU-hungry apps); system RAM 2–3 GB for STT, TTS and the
-rest.
-
-Why llama.cpp over your Ollama: it is a single local server with no update
-checker or cloud models, which makes the offline claim easier to prove. The LLM
-sits behind an OpenAI-style interface, so Ollama stays a config change away.
-
-## Architecture
+## Shape
 
 ```
- mic ─► AEC3 ─► 16 kHz frames ─┬─► wake word  (only when idle)
-          ▲                    ├─► Silero VAD ─► Smart Turn ─► turn events
-          │ reference          └─► streaming STT ─► partial / final text
-          │                                              │
- speaker ◄┴─ playback queue ◄─ TTS ◄─ clause splitter ◄─ LLM ◄─► tools
-                                                                  │
-             controller: state machine + generation counter   memory (SQLite)
+ laptop mic ──┐                          ┌─► laptop actions (in process)
+ phone app ───┤ WSS ► core ─► planner ───┤
+ typed text ──┘        │      policy     └─► phone actions (same WSS link)
+                       │      verifier
+                       └─ memory, contacts, action log   (all on the laptop)
 ```
 
-One Python process plus the llama.cpp server bound to 127.0.0.1. The audio
-callback only copies frames. Inference runs in worker threads. Everything
-produced for a turn carries its generation number; an interruption increments
-it, so stale text and audio are dropped.
+One Python process plus llama.cpp on 127.0.0.1, as now.
 
-## Interfaces
+**A command:** understand → resolve (which Rahul?) → plan → confirm if needed
+→ execute → verify → report.
+
+- **Planner:** tool calling (exists), extended to several steps: up to five,
+  stopping at the first failure or question.
+- **Follow-ups:** each plug-in keeps its own state ("the current route"), so
+  "add one more stop" edits it.
+- **Resolve:** contacts, playlists and folders are looked up by the plug-in; two
+  matches means asking, never guessing.
+
+## Plug-in interface
+
+One file per app in `adam/capabilities/`, found automatically. The core never
+names an app.
 
 ```python
-AudioIO:   frames() -> AsyncIterator[Frame]; play(chunk); pause(); resume(); flush()
-WakeWord:  feed(frame) -> bool
-VAD:       feed(frame) -> float
-TurnModel: is_complete(audio) -> float
-STT:       start(); feed(frame) -> Partial | None; finish() -> str
-LLM:       stream(messages, tools) -> AsyncIterator[TextDelta | ToolCall]
-TTS:       synthesize(text) -> AsyncIterator[AudioChunk]
-Tool:      name, description, schema, risk, async call(args) -> Result
+Capability(
+    name="maps_route", description="...", params={...},
+    devices={"laptop", "phone"}, risk=FREE,         # FREE | CONFIRM
+    methods=[link, ui_automation],                  # best first; per device
+    prepare(args, device) -> Plan(readback, steps) | Ask(question),
+    execute(plan, device) -> Outcome,
+    verify(plan, device)  -> DONE | NEEDS_TAP | UNCONFIRMED | FAILED,
+)
 ```
 
-Models and settings live in `voice/config.toml`. `AudioIO` is the seam for the
-phone: a second implementation speaking over WebSocket.
+What Adam says comes from the verify result, not from the model:
 
-## State machine
-
-```
-idle ──wake word / push-to-talk──► listening
-listening ──turn complete──► thinking
-listening ──8 s silence──► idle
-thinking ──first audio──► speaking
-thinking ──user resumes──► listening            (same turn reopened)
-speaking ──user speech ≥ 300 ms──► interrupted  (playback paused)
-interrupted ──real words──► listening           (cancel reply, keep heard text)
-interrupted ──noise / nothing──► speaking       (resume)
-speaking ──done──► listening                    (8 s follow-up window)
-```
-
-**Turn end:** after 200 ms of VAD silence, run Smart Turn. "Complete" → answer.
-"Incomplete" → wait, up to 2 s. STT finalising and the LLM request may start
-speculatively at the pause; tools never run speculatively.
-
-**Not hearing itself:** AEC3 with the playback signal as reference, barge-in
-disabled for the first moments of playback, a minimum speech length, and a
-check that the "interruption" is not just Adam's own last sentence.
-Push-to-talk (a configurable hotkey) always works.
-
-## Latency budget (estimate)
-
-| Step after you stop talking | ms |
+| Result | Adam says |
 |---|---|
-| VAD silence | 200 |
-| Smart Turn | 20–50 |
-| STT finalise | 100–300 |
-| LLM first clause (~10 tokens) | 300–600 |
-| TTS first clause on CPU | 300–700 |
-| Playback buffer | 30–60 |
-| **Total** | **~950–1900** |
+| DONE | "Done", only when a check saw it (playlist read back, window present) |
+| NEEDS_TAP | "The message is ready. Press Send." |
+| UNCONFIRMED | "I asked it to, but I can't check that it happened." |
+| FAILED | what failed |
 
-**The 1 s target is not guaranteed.** TTS and the LLM are the risks. Levers, in
-order: speculative start at the pause, a short first chunk, LLM prompt caching,
-TTS on GPU, the 2B model. Every turn logs a per-stage timeline.
+Checks: Spotify reads the playlist back; opening an app looks for its window;
+a draft is re-read from Outlook; a Maps link is UNCONFIRMED on the laptop.
 
-## Tools (first five proposed)
+## Safety
 
-| Tool | Example | Asks first? |
+- **Levels:** free (open, play, route), confirm (send, call, change a setting or
+  profile), never (payments, banking, passwords, OTPs, permanent deletion: no
+  plug-in exists and the requests are refused).
+- **Confirmation** reads back the exact target and content, is bound to them,
+  expires, and is cancelled by anything but a plain yes (exists).
+- **Outside text is data.** Mail, messages and pages are summarised by a model
+  call that has **no tools**. After reading outside text, any later action in
+  that command needs a yes.
+- **Stop** ends the plan between steps (voice, key, phone button).
+- **Action log:** `data/actions.jsonl`, readable with `adam log`: time, device,
+  action, target, content, result. Local only, never committed.
+
+## Phone link
+
+- **Pairing:** `adam pair` shows a QR code with the laptop's address, port,
+  certificate fingerprint and a one-time code. The phone pins that certificate
+  and receives its own key. `adam devices` lists them; `adam revoke` removes one.
+- **Transport:** WebSocket over TLS. Unpaired connections are closed.
+- **Network:** listens on the Wi-Fi address only (never VPN adapters), accepts
+  private addresses only, firewall rule for Private networks, no port
+  forwarding.
+- **Stable address:** our own few lines of broadcast discovery, plus the address
+  from the QR code. The usual mDNS library is LGPL, so it is avoided.
+- **Unreachable:** a heartbeat; the app says so within about 3 s.
+- **Several phones:** each reports its Android version, apps and permissions;
+  methods are chosen from that.
+- **Target:** the device you are speaking to unless you name one; unclear means
+  asking.
+- **Voice:** the phone streams microphone audio and plays the reply; speech
+  recognition and synthesis stay on the laptop. Tap-to-talk first.
+
+**Web page or app first?** The brief says web page first. A browser only allows
+the microphone over trusted HTTPS, so each phone would need our certificate
+authority installed: fiddly, and it lets that authority vouch for any site. An
+app pins one certificate and is needed anyway. **Recommended: go straight to the
+app.** The alternative is a typed-only web page first, over the same server.
+
+## Services
+
+| Service | Method | What leaves the laptop |
 |---|---|---|
-| Time, date and date maths | "what day is it… and tomorrow?" | no |
-| Timers and reminders (spoken) | "remind me in 10 minutes" | only to delete |
-| Notes and memory | "remember that…", "what did I note?" | to delete |
-| Open app or website (allowlist) | "open Spotify" | no |
-| Volume and media keys | "pause the music" | no |
-| WhatsApp and email drafts (added 2026-12-27) | "message Sam saying hi" | repeats the name back; you press Send |
+| Spotify | Web API, login with PKCE; token encrypted by Windows | your Spotify requests, to Spotify |
+| Outlook (laptop, personal account) | classic Outlook automation; Graph only if that fails | nothing beyond Outlook's own sync |
+| Maps | links; opened in the browser or Maps app | the route, to Google |
+| WhatsApp | prefilled links; you press Send | what you send, through WhatsApp |
+| YouTube, web search | links | the query |
 
-Consent follows Adam's existing rules: it is bound to the exact action and
-arguments, expires, is cleared by interruption or cancel, and "yes, but don't"
-is not a yes. Tool arguments are schema-validated; anything malformed does
-nothing. No shell or file-deletion tool.
+No other traffic. The work account on the phone is not touched. If a
+workplace blocks something, Adam stops.
 
-**Long-term goal (2026-12-27):** control the whole laptop by voice. The tools
-above do not get there. A later step, designed and approved separately after
-milestone 6, would add window, app and UI control.
+## Models
 
-**Last, after everything else (requested 2026-12-27):** personalisation. Adam
-remembers preferences, corrections, names and custom commands locally and
-adapts its replies. It changes stored data and settings, not its own code or
-model weights. To be designed separately.
+No new downloads for slices 1-3. Loaded together today: Qwen3.5 4B (GPU),
+Nemotron speech recognition, Kokoro, Smart Turn (CPU). Measured: tool choice
+0.2-1.0 s; first spoken reply about 1.5 s, above the 1 s aim. **Unknown:** tool
+choice was 20/20 with 8 tools; with 25 or more it may drop. Each slice
+remeasures; the fallback is picking the app first, then the action.
 
-## Fit with the existing repo
+## What happens to the existing code
 
-New folder `voice/` (Python) on branch `voice-assistant`. The Android app is
-untouched. Adam's routing patterns, confirmation rules and honest result
-wording are reimplemented in Python. This replaces the old Task 10–15 plan for
-the laptop.
-
-## Offline and privacy
-
-- One setup command downloads pinned models and verifies their SHA-256.
-- At run time: `HF_HUB_OFFLINE=1`, no cloud packages, servers on 127.0.0.1 only.
-- A test blocks every non-loopback socket and runs a conversation from
-  recorded audio; a manual Wi-Fi-off run completes the proof.
-- No telemetry. Logs hold timings and lengths, not your words, unless you turn
-  that on.
-- Phone later: a web page over your LAN, which needs a local HTTPS certificate
-  for microphone access, and pairing so other devices cannot connect.
-
-## Milestones (each runnable, tested, measured, committed)
-
-1. **Baseline and skeleton:** download models, time each stage alone on this
-   laptop, confirm the model choices. The current Adam can only be timed on the
-   phone (it needs `adb` and your voice); otherwise it is reported from code:
-   at least 1.2 s before decoding starts.
-2. Streaming STT with VAD and turn detection.
-3. Streaming LLM into clause-by-clause TTS.
-4. Barge-in and echo cancellation.
-5. Wake word.
-6. Memory and tools. Then README and the offline proof.
-
-Start command: `python -m adam_voice` (with a `start-adam.cmd` wrapper).
-
-Testing: unit tests for the state machine, turn logic, clause splitter and
-consent with fake stages; recorded and synthetic audio for stages. **Only you
-can verify** live microphone behaviour, false wakes, speaker barge-in and how
-natural it feels.
-
-## Risks
-
-| Risk | Mitigation |
+| | |
 |---|---|
-| Misses 1 s | per-stage timeline, levers above |
-| 6 GB too tight | 2B model, smaller context |
-| Speakers defeat echo cancellation | headset; stricter barge-in; push-to-talk |
-| Streaming STT too slow on CPU | Parakeet fallback or GPU |
-| Wake word misses or false-fires | tune threshold; trained model |
-| Small LLM calls tools wrongly | deterministic router first, strict schemas, confirmations |
-| English accent accuracy | test on your recordings in milestone 2 |
+| **Keep** | `voice/`: listening, speech, interruption, wake word, confirmations, timers, notes |
+| **Change** | `tools.py` into the plug-in interface; `responder.py` into the multi-step planner |
+| **New** | `phone/`: a small Android app; server, pairing and log on the laptop |
+| **Reuse from the old app** | accessibility service, intent actions, contacts lookup |
+| **Retire** (after the new app works) | on-phone speech and language models, model downloads, diagnostics, the sentence-pattern router. They conflict with "no AI models on the phone" |
+
+## Slices
+
+| | Delivers | Testable now? |
+|---|---|---|
+| 1 | Plug-in core, multi-step, action log; open apps and projects; Maps with stops | yes, laptop |
+| 2 | Spotify playlists | yes, after you log in on the laptop |
+| 3 | Outlook read, draft, send with confirmation | yes, if the account is in classic Outlook |
+| 4 | Server, pairing, phone app, calls | server and pairing yes (simulated phone); app when your phone is connected |
+| 5 | WhatsApp | laptop link yes; phone later |
+| 6 | Voice on both | laptop yes; phone later |
+
+Each slice: tests first, repeated runs of its commands with success rate and
+time, unreliable ones labelled, then a commit. Test recipients are only the two
+you named, kept in a local file.
 
 ## Decisions for you
 
-1. **Speech output and GPL.** Kokoro's usual phonemizer (espeak-ng) is GPL-3.0.
-   Recommended: use it, since this is for your own use; it would matter if you
-   ever distributed Adam. Otherwise: a GPL-free phonemizer (`misaki` without
-   the espeak fallback, weaker on unusual words), or Pocket TTS (needs PyTorch
-   and a Hugging Face sign-in to download).
-2. **STT licence.** Nemotron is truly streaming under NVIDIA's licence;
-   Parakeet is CC BY but not truly streaming. Recommended: Nemotron.
-3. **The five tools**, or a different set.
+1. Phone: straight to the app (recommended), or a web page first?
+2. Action log: include message text (recommended; it stays on the laptop), or
+   only who and when?
