@@ -33,6 +33,13 @@ object Protocol {
 
     fun stop(): String = message("stop").toString()
 
+    fun voiceStart(): String = message("voice_start").toString()
+
+    fun voiceStop(): String = message("voice_stop").toString()
+
+    fun played(id: Int, what: String): String =
+        message("played").put("id", id).put("what", what).toString()
+
     sealed interface Incoming {
         data class Challenge(val nonce: String) : Incoming
         data class Welcome(val device: String, val laptop: String) : Incoming
@@ -41,6 +48,12 @@ object Protocol {
         data class Do(val id: String, val action: String, val name: String = "",
                       val url: String? = null, val command: String = "",
                       val seconds: Int = 0) : Incoming
+        data class State(val state: String, val reason: String = "") : Incoming
+        data class Heard(val text: String, val final: Boolean) : Incoming
+        data class Speak(val id: Int, val text: String) : Incoming
+        data object Pause : Incoming
+        data object Resume : Incoming
+        data object Flush : Incoming
     }
 
     /** null for anything this version does not know; it is ignored, never guessed at. */
@@ -55,6 +68,12 @@ object Protocol {
                 json.getString("id"), json.getString("action"), json.optString("name"),
                 if (json.isNull("url")) null else json.getString("url"),
                 json.optString("command"), json.optInt("seconds"))
+            "voice" -> Incoming.State(json.getString("state"), json.optString("reason"))
+            "heard" -> Incoming.Heard(json.getString("text"), json.optBoolean("final"))
+            "speak" -> Incoming.Speak(json.getInt("id"), json.getString("text"))
+            "pause" -> Incoming.Pause
+            "resume" -> Incoming.Resume
+            "flush" -> Incoming.Flush
             "error" -> Incoming.Error(json.getString("code"), json.getString("message"))
             else -> null
         }

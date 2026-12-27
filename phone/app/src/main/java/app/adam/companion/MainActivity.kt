@@ -1,6 +1,11 @@
 package app.adam.companion
 
+import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.view.WindowManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -46,6 +51,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var link: LinkClient
     private lateinit var opener: Opener
     private lateinit var playback: Playback
+    private lateinit var voice: Voice
+    private lateinit var announcer: Announcer
+    private var onScreen = false
+    private var needOverlay by mutableStateOf(false)
     private var afterNetwork: (() -> Unit)? = null
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -63,6 +72,24 @@ class MainActivity : ComponentActivity() {
             afterNetwork = null
         }
 
+    private val askMicrophone =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+            if (granted[Manifest.permission.RECORD_AUDIO] == true) talk()
+            else tell("I need microphone permission.")
+        }
+
+    private fun tell(words: String) { notice = words; announcer.say(words) }
+
+    private fun talk() {
+        if (voice.state != VoiceState.Off) return voice.end()
+        if (link.status !is Status.Connected) return tell("I can't reach your laptop.")
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            return askMicrophone.launch(arrayOf(
+                Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+        notice = ""
+        if (!voice.start()) tell("I couldn't open the microphone.")
+    }
+
     /** Android 17 asks before an app may talk to anything on the Wi-Fi. */
     private fun withLocalNetwork(work: () -> Unit) {
         val permission = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -79,9 +106,18 @@ class MainActivity : ComponentActivity() {
         playback = Playback(applicationContext)
         link = LinkClient(Paired(applicationContext)) { order, report ->
             if (order.action == "media") playback.run(order.command, report)
-            else if (order.action == "open_link") opener.link(order.name, order.url, report)
-            else opener.open(order.name, order.url, report)
+            else {
+                if (!opener.canOpen()) needOverlay = true
+                if (order.action == "open_link") opener.link(order.name, order.url, report)
+                else opener.open(order.name, order.url, report)
+            }
         }
+        announcer = Announcer(this)
+        voice = Voice(applicationContext, link)
+        link.voice = voice
+        link.onLost = { tell(it) }
+        playback.held = { voice.heldMusic }
+        playback.release = { voice.releaseMusic() }
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { Screen() }
@@ -91,13 +127,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        onScreen = true
         if (Paired(applicationContext).load() != null) withLocalNetwork { link.start() }
         else link.start()
     }
 
     override fun onPause() { opener.leftTheScreen(); super.onPause() }
 
-    override fun onStop() { link.stopSoon(); super.onStop() }
+    override fun onStop() {
+        onScreen = false
+        if (voice.state == VoiceState.Off) link.stopSoon()  // a conversation carries on
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        voice.end()
+        announcer.close()
+        super.onDestroy()
+    }
 
     private fun scan() = withLocalNetwork {
         scanner.launch(ScanOptions()
@@ -117,6 +164,14 @@ class MainActivity : ComponentActivity() {
             if (link.lines.isNotEmpty()) list.animateScrollToItem(link.lines.size - 1)
         }
         fun send(words: String) { link.say(words); text = "" }
+
+        val speaking = voice.state
+        LaunchedEffect(speaking) {
+            if (speaking == VoiceState.Off) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (!onScreen) link.stopSoon()
+            } else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
@@ -144,6 +199,25 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (link.thinking) Text("Working…")
+            if (voice.hearing.isNotEmpty()) Text("You: " + voice.hearing)
+            if (needOverlay && !Settings.canDrawOverlays(this@MainActivity)) {
+                Text("To open apps while you're in another app, Android needs you to allow " +
+                     "Adam to appear on top.")
+                Button(onClick = {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                         Uri.parse("package:$packageName")))
+                }) { Text("Allow") }
+            }
+            Button(onClick = { talk() }, enabled = connected || speaking != VoiceState.Off,
+                   modifier = Modifier.fillMaxWidth()) {
+                Text(when {
+                    !connected -> "Disconnected"
+                    speaking == VoiceState.Off -> "🎤  Tap to talk"
+                    speaking == VoiceState.Listening -> "Listening… (tap to stop)"
+                    speaking == VoiceState.Thinking -> "Thinking… (tap to stop)"
+                    else -> "Speaking… (tap to stop)"
+                })
+            }
             if (link.awaitingAnswer) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { send("yes") }) { Text("Yes") }
                 OutlinedButton(onClick = { send("no") }) { Text("No") }

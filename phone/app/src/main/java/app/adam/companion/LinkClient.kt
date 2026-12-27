@@ -13,6 +13,8 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 
 sealed interface Status {
     data object NotPaired : Status
@@ -29,18 +31,24 @@ data class Line(val mine: Boolean, val text: String)
  * variable would leave the message list showing what it showed before.
  */
 class LinkClient(private val paired: Paired,
-                 private val act: (Protocol.Incoming.Do, (Outcome) -> Unit) -> Unit) {
+                 private val act: (Protocol.Incoming.Do, (Outcome) -> Unit) -> Unit) : VoiceLink {
     var status by mutableStateOf<Status>(Status.NotPaired); private set
     var lines by mutableStateOf(emptyList<Line>()); private set
     var awaitingAnswer by mutableStateOf(false); private set
     var thinking by mutableStateOf(false); private set
 
+    /** The conversation in progress, if any. */
+    var voice: Voice? = null
+    /** Something the user must be told that the laptop cannot say. */
+    var onLost: (String) -> Unit = {}
+
     private val main = Handler(Looper.getMainLooper())
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var pairing: PairingCode? = null
     private var attempt = 0  // anything from an older connection is ignored
     private var next = 0
     private var active = false
+    private var answering = false  // the last line is a reply still being spoken
     private val retry = Runnable { connect() }
     private val leave = Runnable { disconnect() }
 
@@ -75,7 +83,14 @@ class LinkClient(private val paired: Paired,
         socket?.send(Protocol.say((next++).toString(), text.trim()))
     }
 
-    fun stop() { socket?.send(Protocol.stop()); thinking = false; awaitingAnswer = false }
+    fun stop() {
+        voice?.end()
+        socket?.send(Protocol.stop()); thinking = false; awaitingAnswer = false
+    }
+
+    override fun send(json: String) { socket?.send(json) }
+
+    override fun send(audio: ByteArray) { socket?.send(audio.toByteString()) }
 
     private fun update(new: Status) {
         status = new
@@ -106,6 +121,9 @@ class LinkClient(private val paired: Paired,
 
                 override fun onMessage(webSocket: WebSocket, text: String) =
                     here { receive(webSocket, text, host, port, cert) }
+
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) =
+                    here { voice?.audioIn(bytes.toByteArray()) }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
                     here { lost(t.message ?: t.javaClass.simpleName, cert) }
@@ -153,6 +171,28 @@ class LinkClient(private val paired: Paired,
                     update(Status.Unreachable(message.message))
                 }
             }
+            is Protocol.Incoming.Heard -> {
+                voice?.receive(message)
+                if (message.final) { lines = lines + Line(true, message.text); answering = false }
+            }
+            is Protocol.Incoming.Speak -> {  // show it as it is said
+                voice?.receive(message)
+                val last = lines.lastOrNull()
+                lines = if (answering && last != null && !last.mine)
+                    lines.dropLast(1) + Line(false, last.text + " " + message.text)
+                else lines + Line(false, message.text)
+                answering = true
+            }
+            is Protocol.Incoming.State -> {
+                voice?.receive(message)
+                if (message.state == "listening") answering = false
+                if (message.reason == "lost" || message.reason == "error" ||
+                    message.reason == "no_speech") onLost(
+                    if (message.reason == "no_speech") "My laptop can't do voice yet."
+                    else "Sorry, the conversation broke off.")
+            }
+            Protocol.Incoming.Pause, Protocol.Incoming.Resume, Protocol.Incoming.Flush ->
+                voice?.receive(message)
             is Protocol.Incoming.Do -> {
                 val answer = { outcome: Outcome ->
                     ws.send(Protocol.result(message.id, outcome)); Unit
@@ -166,6 +206,10 @@ class LinkClient(private val paired: Paired,
 
     private fun lost(why: String, cert: String) {
         attempt++
+        if (voice?.state.let { it != null && it != VoiceState.Off }) {
+            voice?.end()
+            onLost("I can't reach your laptop.")
+        }
         val reason = if ("not the laptop" in why) "That is not the laptop you paired with." else
             "Can't reach your laptop. Is it awake, running Adam, and on the same Wi-Fi?"
         update(Status.Unreachable(reason))

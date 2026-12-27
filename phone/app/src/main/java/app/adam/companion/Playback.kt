@@ -15,11 +15,23 @@ class Playback(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
 
+    /** A conversation holds the music paused while it listens. */
+    var held: () -> Boolean = { false }
+    var release: () -> Unit = {}
+
     fun run(command: String, report: (Outcome) -> Unit) {
         when (command) {
-            "pause" -> if (!audio.isMusicActive) report(Outcome("nothing"))
+            "pause" -> if (held()) {  // make it stay paused after the conversation
+                    press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                    report(Outcome("done"))
+                }
+                else if (!audio.isMusicActive) report(Outcome("nothing"))
                 else key(KeyEvent.KEYCODE_MEDIA_PAUSE, false, report)
-            "play" -> if (audio.isMusicActive) report(Outcome("already"))
+            "play" -> if (held()) {
+                    release()
+                    key(KeyEvent.KEYCODE_MEDIA_PLAY, true, report)
+                }
+                else if (audio.isMusicActive) report(Outcome("already"))
                 else key(KeyEvent.KEYCODE_MEDIA_PLAY, true, report)
             "next", "previous" -> if (!audio.isMusicActive) report(Outcome("nothing")) else {
                 press(if (command == "next") KeyEvent.KEYCODE_MEDIA_NEXT
