@@ -34,7 +34,7 @@ class LinkTest {
 
     @Test fun promisesOnlyTheActionsItCanDo() {
         val hello = JSONObject(Protocol.hello("0.1", 37))
-        assertEquals("[\"open_app\"]", hello.getJSONArray("actions").toString())
+        assertEquals("[\"open_app\",\"media\"]", hello.getJSONArray("actions").toString())
         assertNotNull(hello.getJSONArray("protocol"))
     }
 

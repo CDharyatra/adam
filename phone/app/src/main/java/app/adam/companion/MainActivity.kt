@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var notice by mutableStateOf("")
     private lateinit var link: LinkClient
     private lateinit var opener: Opener
+    private lateinit var playback: Playback
     private var afterNetwork: (() -> Unit)? = null
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -75,8 +76,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         opener = Opener(this)
+        playback = Playback(applicationContext)
         link = LinkClient(Paired(applicationContext)) { order, report ->
-            opener.open(order.name, order.url, report)
+            if (order.action == "media") playback.run(order.command, report)
+            else opener.open(order.name, order.url, report)
         }
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {

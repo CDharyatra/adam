@@ -1,4 +1,4 @@
-"""Opening the listed apps, and the media and volume keys."""
+"""Opening apps and websites, and looking whether they are open."""
 
 from __future__ import annotations
 
@@ -8,11 +8,6 @@ from .. import screen
 
 from ..tools import Action, Capability, Said, Status
 
-# Windows virtual keys, how often to press each, and what to call it
-_KEYS = {"play": (0xB3, 1, "play/pause"), "pause": (0xB3, 1, "play/pause"),
-         "play_pause": (0xB3, 1, "play/pause"), "next": (0xB0, 1, "next track"),
-         "previous": (0xB1, 1, "previous track"), "volume_up": (0xAF, 5, "volume up"),
-         "volume_down": (0xAE, 5, "volume down"), "mute": (0xAD, 1, "mute")}
 _ALIASES = {"vs code": ("code",), "chrome": ("browser",), "file explorer": ("explorer", "files"),
             "calculator": ("calc",), "gmail": ("mail", "email"), "settings": ("setting",)}
 
@@ -211,18 +206,6 @@ def capabilities(context) -> list[Capability]:
                         "though it's still running in the background.")
         return Said(f"I checked just now. No. No browser is open, so {shown} isn't either.")
 
-    def media(action: str) -> str | Action:
-        if context.request.target == "phone":
-            return Said("A web page can't control your phone's media. "
-                        "Say on my laptop to control the laptop.", ok=False)
-        code, times, label = _KEYS[action]
-
-        def tap() -> None:
-            for _ in range(times):
-                context.press(code)
-
-        return Action(label, tap, f"I pressed {label}.", f"I pressed {label}.")
-
     return [
         Capability("open", "Open an application or website, on the device the user is speaking "
                    "to unless they name the other.", open_app,
@@ -233,6 +216,4 @@ def capabilities(context) -> list[Capability]:
         Capability("check_open", "Look whether an app or website is open right now. Use it for "
                    "every question about that: earlier answers are out of date.", check_open,
                    {"name": {"type": "string"}}, ("name",), intercept=asked_state),
-        Capability("media", "Control music or video playback and the volume.", media,
-                   {"action": {"type": "string", "enum": list(_KEYS)}}, ("action",)),
     ]

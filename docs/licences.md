@@ -23,4 +23,5 @@ still has to be read before publishing.
 | osmium (pyosmium) | BSD-2-Clause | yes | yes |
 | cryptography, segno | Apache-2.0 or BSD / BSD | yes | no |
 | comtypes (reads browser tabs through Windows UI Automation) | MIT | yes | no |
+| pywinrt packages (Windows media controls) | MIT | yes | no |
 | OpenStreetMap data | ODbL | yes, with attribution and share-alike for database copies | yes |

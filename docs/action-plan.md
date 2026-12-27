@@ -1,6 +1,6 @@
 # Actions on laptop and phone
 
-Date: 2026-12-27. Waiting for approval. Ratings are expectations until each
+Date: 2026-12-27. Approved. Ratings are expectations until each
 step is verified on real devices. **Solid**: a documented system or service
 feature. **Fragile**: depends on another app's screen or undocumented
 behaviour. **Hand over**: Adam gets you as close as it can.
@@ -50,7 +50,7 @@ include personal Microsoft accounts > platform "Mobile and desktop", redirect
 `http://localhost` > allow public client flows > delegated permissions
 `Mail.ReadWrite`, `offline_access`.
 
-## Open decisions
+## Decisions (old app removed; laptop-off voice approved; notification access only if Play allows it, not yet confirmed)
 
 1. **Old app** (`app/`): it contains an accessibility service. Recommended:
    delete the folder (git keeps history) and uninstall it from the phone.

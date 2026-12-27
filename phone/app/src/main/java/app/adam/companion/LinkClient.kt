@@ -157,7 +157,7 @@ class LinkClient(private val paired: Paired,
                 val answer = { outcome: Outcome ->
                     ws.send(Protocol.result(message.id, outcome)); Unit
                 }
-                if (message.action == "open_app") act(message, answer)
+                if (message.action in setOf("open_app", "media")) act(message, answer)
                 else answer(Outcome("failed"))  // never anything outside the list
             }
             null -> Unit

@@ -16,6 +16,10 @@ dependencies = [
   "segno>=1.6",
   "websockets>=15",
   "comtypes>=1.4",
+  "winrt-runtime>=3",
+  "winrt-Windows.Media.Control>=3",
+  "winrt-Windows.Foundation>=3",
+  "winrt-Windows.Foundation.Collections>=3",
 ]
 
 [project.optional-dependencies]

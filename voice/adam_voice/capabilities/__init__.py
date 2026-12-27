@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .. import desk, screen
+from ..media import WindowsMedia
 from .. import windows as system
 from ..store import Store
 from ..tools import Status, Toolbox
@@ -56,6 +57,7 @@ class Context:
     now: Callable[[], datetime] = datetime.now
     start: Callable[[str], object] = os.startfile
     press: Callable[[int], None] = system.press
+    media: object = field(default_factory=WindowsMedia)
     run: Callable[[list], None] = system.run
     windows: Callable[[], list] = desk.windows
     tabs: Callable[[int], list] = desk.tabs

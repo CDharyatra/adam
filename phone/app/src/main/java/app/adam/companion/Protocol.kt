@@ -14,7 +14,7 @@ object Protocol {
         .put("app", appVersion)
         .put("protocol", JSONArray().put(LOWEST).put(HIGHEST))
         .put("android", androidSdk)
-        .put("actions", JSONArray().put("open_app"))  // only what is listed may be asked for
+        .put("actions", JSONArray().put("open_app").put("media"))  // only what is listed may be asked for
         .toString()
 
     fun pair(code: String, name: String, publicKey: String, signature: String): String =
@@ -38,7 +38,9 @@ object Protocol {
         data class Welcome(val device: String, val laptop: String) : Incoming
         data class Reply(val id: String, val text: String, val awaiting: Boolean) : Incoming
         data class Error(val code: String, val message: String) : Incoming
-        data class Do(val id: String, val action: String, val name: String, val url: String?) : Incoming
+        data class Do(val id: String, val action: String, val name: String = "",
+                      val url: String? = null, val command: String = "",
+                      val seconds: Int = 0) : Incoming
     }
 
     /** null for anything this version does not know; it is ignored, never guessed at. */
@@ -50,8 +52,9 @@ object Protocol {
             "reply" -> Incoming.Reply(
                 json.optString("id"), json.getString("text"), json.optBoolean("awaiting"))
             "do" -> Incoming.Do(
-                json.getString("id"), json.getString("action"), json.getString("name"),
-                if (json.isNull("url")) null else json.getString("url"))
+                json.getString("id"), json.getString("action"), json.optString("name"),
+                if (json.isNull("url")) null else json.getString("url"),
+                json.optString("command"), json.optInt("seconds"))
             "error" -> Incoming.Error(json.getString("code"), json.getString("message"))
             else -> null
         }

@@ -87,7 +87,8 @@ class Capability:
             schema = self.params.get(key)
             if schema is None or type(value) is not _TYPES[schema["type"]]:
                 return False
-            if (isinstance(value, int) and value < 0) or value not in schema.get("enum", [value]):
+            negative = isinstance(value, int) and value < 0 and not schema.get("signed")
+            if negative or value not in schema.get("enum", [value]):
                 return False
         return True
 

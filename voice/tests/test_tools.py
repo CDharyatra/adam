@@ -105,10 +105,9 @@ def test_an_app_that_cannot_be_seen_is_not_called_open(box):
     assert run(box, "open", name="youtube") == "It's open, but I couldn't bring it to the front."
 
 
-def test_volume_and_media_keys(box):
-    run(box, "media", action="volume_up")
-    assert run(box, "media", action="pause") == "I pressed play/pause."
-    assert box.keys == [0xAF] * 5 + [0xB3]
+def test_volume_keys(box):
+    assert run(box, "media", action="volume_up") == "I pressed volume up on your laptop."
+    assert box.keys == [0xAF] * 5
 
 
 @pytest.mark.parametrize("name,arguments", [
