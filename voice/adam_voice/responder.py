@@ -77,7 +77,10 @@ class Responder:
             chunks.put(_DONE)
 
     def _run(self, text: str, generation: int) -> None:
-        now = datetime.now().strftime("%A %d %B %Y, %H:%M")
+        local = datetime.now().astimezone()
+        offset = local.strftime("%z")
+        now = (f"{local:%A %d %B %Y, %H:%M}, local time on this laptop "
+               f"({local.tzname()}, UTC{offset[:3]}:{offset[3:]})")
         messages = [{"role": "system", "content": f"{SYSTEM} It is now {now}."},
                     *self.history, {"role": "user", "content": text}]
         chunks, errors = queue.Queue(), []

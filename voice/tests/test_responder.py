@@ -1,4 +1,5 @@
 import threading
+from datetime import datetime
 
 import numpy as np
 
@@ -90,3 +91,12 @@ def test_question_cut_off_before_any_audio_is_joined_with_what_follows():
     responder.wait()
     assert asked[-1] == "remind me to call the bank"
     assert responder.history[0]["content"] == "remind me to call the bank"
+
+
+def test_the_model_is_told_the_time_is_local_and_which_zone():
+    r = Responder(answer("Sure."), synthesize, InstantPlayer())
+    r.respond("what time is it in India?")
+    r.wait()
+    system = answer.messages[0]["content"]
+    zone = datetime.now().astimezone().tzname()
+    assert f"local time on this laptop ({zone}, UTC" in system
