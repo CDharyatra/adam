@@ -55,12 +55,15 @@ def is_stop(heard: str) -> bool:
 def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
              recheck=lambda: "", key_pressed=lambda: False, note=None,
              spotter=None, wake=None, on_wake=lambda: None, on_sleep=lambda: None,
-             alerts=None) -> None:
+             alerts=None, end_when_quiet=False, on_stop=lambda: None,
+             muted=lambda: False) -> None:
     """recheck: transcript of the latest raw audio. key_pressed: the stop key.
     note: called with what was picked up while speaking (--debug).
     spotter: hears "stop" by itself; only safe when the microphone hears no echo.
     wake: hears \"Hey Adam\"; without it Adam is always listening.
-    alerts: returns what has come due (timers) and must be announced."""
+    alerts: returns what has come due (timers) and must be announced.
+    end_when_quiet: return (after on_sleep) instead of waiting on: a phone conversation.
+    on_stop: the user said "stop". muted: another device has the conversation."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
@@ -71,9 +74,10 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
     recent: deque = deque(maxlen=REPLAY_FRAMES)
     heard_frames, loudest = 0, 0.0
     stopped = False  # the turn in progress is the "stop" already acted on
+    ended = False    # "stop" ends a conversation that does not wait on
 
     def answer(event: Final) -> None:
-        nonlocal speaking, playing, tail, asked_at, stopped, woken_by_voice
+        nonlocal speaking, playing, tail, asked_at, stopped, woken_by_voice, ended
         text = event.text
         if woken_by_voice:
             text = strip_wake(text)
@@ -84,6 +88,9 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
         if misheard or is_stop(text):
             responder.unanswered = None
             responder.drop_pending()
+            if end_when_quiet:
+                ended = True
+                on_stop()
             return
         asked_at = listener.last_speech
         responder.respond(text)
@@ -126,6 +133,16 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             stopped = False
 
     for frame in frames:
+        if ended:
+            return
+        if muted():
+            if speaking:
+                silence()
+            listener.reset()
+            if wake and not asleep:
+                asleep = True
+                wake.reset()
+            continue
         pressed = key_pressed()
         if alerts and not speaking and not listener.active and (due := alerts()):
             responder.announce(" ".join(due))
@@ -150,9 +167,12 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
                 for earlier in recent:
                     hear(earlier)
             continue
-        if wake and not speaking and not listener.active and not pressed:
+        if (wake or end_when_quiet) and not speaking and not listener.active and not pressed:
             quiet += 1
             if quiet > FOLLOW_UP_FRAMES:
+                if end_when_quiet:
+                    on_sleep()
+                    return
                 asleep = True
                 wake.reset()
                 recent.clear()

@@ -48,11 +48,14 @@ COMMAND = re.compile(
 
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
-                 keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None):
+                 keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None,
+                 shared=None, prepare: Callable[[str], None] = None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
         self._record = record
+        self._shared = shared  # the conversation as the other device left it
+        self._prepare = prepare or (lambda text: None)  # says who is asking, before anything runs
         self._pending: Confirm | None = None
         self._rest: tuple[list, str] = ([], "")  # steps waiting for that yes
         self.pending_until = 0.0
@@ -90,6 +93,9 @@ class Responder:
         if self.unanswered:
             text, self.unanswered = f"{self.unanswered} {text}", None
         self.marks = {"start": time.perf_counter()}
+        if self._shared:
+            self.history = self._shared.load()
+        self._prepare(text)
         answer = None
         if self.awaiting:  # anything but a plain yes leaves things as they are
             if is_yes(text):
@@ -247,6 +253,8 @@ class Responder:
         asked = [i for i, m in enumerate(self.history) if m["role"] == "user"]
         if len(asked) > self._keep:
             del self.history[:asked[-self._keep]]
+        if self._shared:
+            self._shared.save(self.history)
 
     def _note(self, said: str, actions: list, reply: str, errors: list) -> None:
         if not self._record:

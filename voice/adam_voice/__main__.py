@@ -16,6 +16,7 @@ from .actionlog import ActionLog, ConversationLog
 from .capabilities import Context, load
 from .config import MissingModel, load_config
 from .conversation import converse
+from .handover import Floor, SharedHistory
 from .echo import EchoCanceller, needs_echo_cancel
 from .keys import Hotkey
 from .listen import build_listener, show
@@ -118,6 +119,7 @@ def main(argv=None) -> int:
             responder = Responder(
                 lambda m: server.stream(m, max_tokens=300, tools=toolbox.specs()), tts.synthesize,
                 player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox,
+                shared=SharedHistory(ROOT / "data" / "history.json"),
                 record=lambda turn: talk_log.add({"device": "laptop", **turn}))
             if args.text:
                 for text in args.text:
@@ -159,6 +161,7 @@ def main(argv=None) -> int:
                         listener.no_echo()
                         spotter = KeywordSpotter(config.require(config["kws"]["dir"])[0],
                                               ROOT / "keywords_stop.txt")
+                floor = Floor(ROOT / "data" / "floor.json")
                 if wake:
                     print(f"Asleep. Say \"Hey Adam\" or press {wake_cfg['hotkey']}.")
                 converse(frames, listener, responder, player, show,
@@ -168,6 +171,7 @@ def main(argv=None) -> int:
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
                          key_pressed=key_pressed, wake=wake, on_wake=on_wake,
                          alerts=lambda: store.due(datetime.now()),
+                         muted=lambda: floor.held_by_other("laptop"),
                          on_sleep=lambda: print("  (asleep)"),
                          note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)
     except KeyboardInterrupt:
