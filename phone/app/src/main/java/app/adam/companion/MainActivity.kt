@@ -78,6 +78,21 @@ class MainActivity : ComponentActivity() {
             else tell("I need microphone permission.")
         }
 
+    private val askContacts =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+
+    /** Look someone up, or call them. Permission is asked for the first time it is needed. */
+    private fun contacts(order: Protocol.Incoming.Do, report: (Outcome) -> Unit) {
+        val needed = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        if (needed.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+            if (onScreen) askContacts.launch(needed)
+            return report(Outcome("denied"))
+        }
+        if (order.action == "find_contact") return report(Contacts.find(this, order.name))
+        if (!opener.canOpen()) { needOverlay = true; return report(Outcome("background")) }
+        report(Contacts.call(this, order.name))
+    }
+
     private fun tell(words: String) { notice = words; announcer.say(words) }
 
     private fun talk() {
@@ -106,6 +121,7 @@ class MainActivity : ComponentActivity() {
         playback = Playback(applicationContext)
         link = LinkClient(Paired(applicationContext)) { order, report ->
             if (order.action == "media") playback.run(order.command, report)
+            else if (order.action == "find_contact" || order.action == "call") contacts(order, report)
             else {
                 if (!opener.canOpen()) needOverlay = true
                 if (order.action == "open_link") opener.link(order.name, order.url, report)

@@ -161,7 +161,7 @@ def is_yes(text: str) -> bool:
     """Only a plain yes. "Yes, but don't" is not one."""
     said = _said(text)
     return (said <= {"yes", "yeah", "yep", "sure", "ok", "okay", "please", "do", "it", "go",
-                     "ahead", "confirm"}
+                     "ahead", "confirm", "call", "her", "him", "them"}
             and bool(said & {"yes", "yeah", "yep", "sure", "ok", "okay", "confirm", "ahead"}
                      or {"do", "it"} <= said))
 
