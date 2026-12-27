@@ -51,3 +51,17 @@ def test_each_phone_has_its_own_conversation_and_questions(tmp_path):
     assert brain.say("p2", "yes", None, set()) == ("Hello.", False)  # not p2's question
     assert context.store.notes()
     assert brain.say("p1", "yes", None, set()) == ("Deleted.", False)
+
+
+def test_every_turn_is_recorded_with_what_was_called_and_what_it_returned(tmp_path):
+    turns = []
+    brain, _, _ = make(tmp_path, [ToolCall("open", {"name": "youtube"})], ["It is open."])
+    brain.record = turns.append
+    brain.say("p1", "open youtube", None, set())
+    brain.say("p1", "check again", None, set())
+    assert [t["said"] for t in turns] == ["open youtube", "check again"]
+    assert turns[0]["device"] == "phone p1"
+    assert turns[0]["calls"] == [{"tool": "open", "arguments": {"name": "youtube"},
+                                  "result": turns[0]["reply"]}]
+    assert "can't open things" in turns[0]["reply"]
+    assert turns[1]["calls"] == [] and turns[1]["reply"] == "It is open."

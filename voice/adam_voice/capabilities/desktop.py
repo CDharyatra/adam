@@ -40,7 +40,7 @@ def capabilities(context) -> list[Capability]:
             ready = f"Tap to open {_spoken(key)}."
             return Action(key, lambda: request.links.append(
                 {"label": f"Open {_spoken(key)}", "url": app["url"]}), ready, ready,
-                verify=lambda: Status.NEEDS_TAP, needs_tap=ready)
+                verify=lambda: Status.NEEDS_TAP, needs_tap=ready, device="phone")
         if process := app.get("process"):
             there = lambda: process.lower() in (p.lower() for p in context.processes())
         else:

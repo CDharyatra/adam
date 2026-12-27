@@ -36,10 +36,11 @@ _DONE = object()
 
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
-                 keep_turns: int = 8, toolbox=None):
+                 keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
+        self._record = record
         self._pending: Confirm | None = None
         self._rest: tuple[list, str] = ([], "")  # steps waiting for that yes
         self.pending_until = 0.0
@@ -188,6 +189,7 @@ class Responder:
         heard = " ".join(t for t in self._player.started if t != FAILED)
         if self._pending:  # the time to say yes starts when the question has been said
             self.pending_until = time.monotonic() + CONFIRM_S
+        self._note(text, actions, heard, errors)
         if actions:  # it happened, whether or not the result was heard
             self.history.append({"role": "user", "content": text})
             made, results = [], []
@@ -206,6 +208,19 @@ class Responder:
         asked = [i for i, m in enumerate(self.history) if m["role"] == "user"]
         if len(asked) > self._keep:
             del self.history[:asked[-self._keep]]
+
+    def _note(self, said: str, actions: list, reply: str, errors: list) -> None:
+        if not self._record:
+            return
+        turn = {"said": said, "reply": reply,
+                "calls": [{"tool": c.name, "arguments": c.arguments, "result": str(r)}
+                          for c, r in actions]}
+        if errors:
+            turn["error"] = str(errors[0])
+        try:
+            self._record(turn)
+        except OSError as e:
+            print(f"\n  could not write the conversation log: {e}")
 
     def _say(self, chunk: str, generation: int) -> None:
         try:

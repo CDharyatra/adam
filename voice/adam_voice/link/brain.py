@@ -23,9 +23,9 @@ class _Collect:
 
 
 class Brain:
-    def __init__(self, llm_stream, context: Context, toolbox, regions=lambda: []):
+    def __init__(self, llm_stream, context: Context, toolbox, regions=lambda: [], record=None):
         self._llm, self._context, self._toolbox = llm_stream, context, toolbox
-        self.regions = regions
+        self.regions, self.record = regions, record
         self._lock = threading.Lock()  # one command at a time: they share the context
         self._talks: dict[str, Responder] = {}
 
@@ -35,13 +35,18 @@ class Brain:
             talk = self._talks.get(device)
             if talk is None:
                 talk = self._talks[device] = Responder(
-                    self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox)
+                    self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox,
+                    record=lambda turn: self._note(device, turn))
             point = (location[0], location[1]) if location else None
             self._context.request = Request(
                 "phone", point, location[2] if location else None, words=text, actions=actions)
             talk.respond(text)
             talk.wait()
             return " ".join(talk._player.started), talk.awaiting
+
+    def _note(self, device: str, turn: dict) -> None:
+        if self.record:
+            self.record({"device": f"phone {device}", **turn})
 
     def stop(self, device: str) -> None:
         if talk := self._talks.get(device):

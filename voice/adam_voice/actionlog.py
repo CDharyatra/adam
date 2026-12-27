@@ -22,3 +22,16 @@ class ActionLog:
         if not self._path.exists():
             return []
         return [json.loads(line) for line in self._path.read_text(encoding="utf-8").splitlines()]
+
+
+class ConversationLog:
+    """Every turn: the words, the tools called, what each returned and the reply. Local only."""
+
+    def __init__(self, path: Path):
+        self._path = Path(path)
+
+    def add(self, turn: dict) -> None:
+        entry = {"time": datetime.now().isoformat(timespec="seconds"), **turn}
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._path.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(entry, ensure_ascii=False) + "\n")

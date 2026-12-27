@@ -52,6 +52,7 @@ class Action:
     content: str = ""  # what is sent or saved, for the log
     question: str | None = None  # ask this, and wait for a yes, before doing it
     needs_tap: str = ""
+    device: str = "laptop"  # where it happens
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ class Toolbox:
             status = Status.FAILED
         if self._log:
             try:
-                self._log.add("laptop", tool.name, action.target, action.content, status.value)
+                self._log.add(action.device, tool.name, action.target, action.content, status.value)
             except OSError as e:
                 print(f"\n  could not write the action log: {e}")
         if status is Status.FAILED:

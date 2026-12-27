@@ -40,7 +40,7 @@ def answer_searches(host: str, reply: bytes) -> None:
 
 def serve(host: str | None = None) -> int:
     from .. import windows
-    from ..actionlog import ActionLog
+    from ..actionlog import ActionLog, ConversationLog
     from ..capabilities import Context, load
     from ..__main__ import place_services
     from ..stages.llm import LlamaServer, LlmError
@@ -69,7 +69,8 @@ def serve(host: str | None = None) -> int:
     toolbox = load(context, ActionLog(DATA / "actions.jsonl"))
     index = services["places"]
     brain = Brain(lambda m: model_server.stream(m, max_tokens=300, tools=toolbox.specs()), context,
-                  toolbox, lambda: [r[0] for r in index.regions()] if index else [])
+                  toolbox, lambda: [r[0] for r in index.regions()] if index else [],
+                  record=ConversationLog(DATA / "conversations.jsonl").add)
     cert, key, fingerprint = certificate(DATA)
     link = LinkServer(Devices(DATA / "devices.json"), brain, cert, key, host, PORT)
     link.start()

@@ -102,7 +102,8 @@ def capabilities(context) -> list[Capability]:
 
         if request.target == "phone" and device == "phone":
             return Action(destination["name"], show, said, said, content=content,
-                          verify=lambda: Status.NEEDS_TAP, needs_tap=f"{said} Tap Open in Maps.")
+                          verify=lambda: Status.NEEDS_TAP, needs_tap=f"{said} Tap Open in Maps.",
+                          device="phone")
         return Action(destination["name"], show, said, said, content=content)
 
     def guarded(work):

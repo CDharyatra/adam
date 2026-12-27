@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import windows
-from .actionlog import ActionLog
+from .actionlog import ActionLog, ConversationLog
 from .capabilities import Context, load
 from .config import MissingModel, load_config
 from .conversation import converse
@@ -112,10 +112,12 @@ def main(argv=None) -> int:
         store = Store(ROOT / "data" / "adam.db")
         toolbox = load(Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
                                code=windows.vscode(), **place_services()), action_log)
+        talk_log = ConversationLog(ROOT / "data" / "conversations.jsonl")
         with SilentPlayer() if args.mute else Speaker() as player:
             responder = Responder(
                 lambda m: server.stream(m, max_tokens=300, tools=toolbox.specs()), tts.synthesize,
-                player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox)
+                player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox,
+                record=lambda turn: talk_log.add({"device": "laptop", **turn}))
             if args.text:
                 for text in args.text:
                     print(f"  YOU: {text}")
