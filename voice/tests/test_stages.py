@@ -109,8 +109,8 @@ def test_a_single_short_word_is_not_lost():
 
 @pytest.fixture(scope="module")
 def spotter():
-    from adam_voice.stages.kws import StopSpotter
-    return StopSpotter(config.require(config["kws"]["dir"])[0], ROOT / "keywords_stop.txt")
+    from adam_voice.stages.kws import KeywordSpotter
+    return KeywordSpotter(config.require(config["kws"]["dir"])[0], ROOT / "keywords_stop.txt")
 
 
 @pytest.fixture(scope="module")
@@ -131,3 +131,19 @@ def test_stop_is_spotted_in_a_fast_quiet_word_and_not_in_other_speech(spotter, t
 
     assert fires("Stop.") and fires("Stop.", speed=1.3, volume=0.1)
     assert not fires("Tell me about Tokyo and its trains.")
+
+
+@models
+def test_wake_phrase_is_spotted(tts):
+    from adam_voice.stages.kws import KeywordSpotter
+    wake = KeywordSpotter(config.require(config["kws"]["dir"])[0], ROOT / "keywords_wake.txt")
+
+    def fires(text):
+        wake.reset()
+        audio, rate = tts._kokoro.create(text, voice="am_michael", speed=1.0, lang="en-us")
+        audio = np.interp(np.arange(0, len(audio), rate / 16000), np.arange(len(audio)), audio)
+        audio = np.concatenate([np.zeros(16000), audio, np.zeros(16000)]).astype(np.float32)
+        return any([wake.feed(audio[i:i + 512]) for i in range(0, len(audio) - 511, 512)])
+
+    assert fires("Hey Adam, what time is it?")
+    assert not fires("I had them over yesterday.")

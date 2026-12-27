@@ -157,3 +157,16 @@ listens for "stop" while Adam speaks, on headset output only.
   audible 3/6 (was 1/6).
 - Not on laptop speakers: not measured against Adam's own echo.
 - Not yet retested by voice.
+
+## Milestone 5: wake word and talk key (2026-12-27)
+
+Synthetic voices only; not yet tried with the user's voice.
+
+- "Hey Adam" spotted 43/48 (6 voices, two speeds, two volumes, alone and with
+  a question). No false wakes in 60 look-alike phrases ("I had them over",
+  "Madam", "Hey Siri"). Real-room false wakes over hours are not measured.
+- Wake, replay, transcribe, strip the phrase, sleep again: 12/12 clean
+  requests, in one breath and with a pause.
+- Ctrl+Alt+A is covered by a unit test; a real key press is not tested.
+- 88 tests pass; the model-server test could not run while another Adam held
+  port 8137.

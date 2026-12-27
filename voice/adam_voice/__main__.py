@@ -13,12 +13,13 @@ import numpy as np
 from .config import MissingModel, load_config
 from .conversation import converse
 from .echo import EchoCanceller, needs_echo_cancel
+from .keys import Hotkey
 from .listen import build_listener, show
 from .mic import MicError, Microphone
 from .responder import Responder
 from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
-from .stages.kws import StopSpotter
+from .stages.kws import KeywordSpotter
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
 
@@ -30,6 +31,12 @@ def enter_pressed() -> bool:
     while msvcrt.kbhit():
         pressed = msvcrt.getwch() in "\r " or pressed
     return pressed
+
+
+def beep(rate: int = 24000) -> np.ndarray:
+    """A short soft tone: Adam is awake."""
+    t = np.arange(int(0.12 * rate)) / rate
+    return (0.15 * np.sin(2 * np.pi * 880 * t) * np.hanning(len(t))).astype(np.float32)
 
 
 def keeping(frames, recent: deque):
@@ -55,6 +62,8 @@ def main(argv=None) -> int:
                         help="ignore the microphone while Adam speaks")
     parser.add_argument("--echo", choices=("auto", "on", "off"), default="auto",
                         help="echo cancellation (auto: off when the output is a headset)")
+    parser.add_argument("--no-wake", action="store_true",
+                        help="always listen, without waiting for \"Hey Adam\"")
     parser.add_argument("--debug", action="store_true",
                         help="show what is picked up while Adam speaks")
     args = parser.parse_args(argv)
@@ -91,6 +100,20 @@ def main(argv=None) -> int:
             with Microphone(args.device) as mic:
                 print(f"Listening on: {mic.name}. Ctrl+C to stop. Nothing is saved.")
                 print("Press Enter or Space to cut Adam off.")
+                wake_cfg = config["wake"]
+                talk_key = Hotkey(wake_cfg["hotkey"])
+                wake = None
+                if not args.no_wake:
+                    wake = KeywordSpotter(config.require(config["kws"]["dir"])[0],
+                                          ROOT / "keywords_wake.txt")
+
+                def on_wake():
+                    print("  (awake)")
+                    player.play(beep(), "")
+
+                def key_pressed():
+                    typed, combo = enter_pressed(), talk_key.pressed()
+                    return typed or combo
                 recent = deque(maxlen=RAW_FRAMES)
                 spotter = None
                 frames = keeping(mic, recent)
@@ -104,14 +127,17 @@ def main(argv=None) -> int:
                         frames = map(canceller.clean, frames)
                     elif listener:
                         listener.no_echo()
-                        spotter = StopSpotter(config.require(config["kws"]["dir"])[0],
+                        spotter = KeywordSpotter(config.require(config["kws"]["dir"])[0],
                                               ROOT / "keywords_stop.txt")
+                if wake:
+                    print(f"Asleep. Say \"Hey Adam\" or press {wake_cfg['hotkey']}.")
                 converse(frames, listener, responder, player, show,
                          lambda at: print(timing(responder.marks, at, "you stopped")),
                          barge=not (args.no_barge or args.mute),
                          spotter=spotter,
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
-                         key_pressed=enter_pressed,
+                         key_pressed=key_pressed, wake=wake, on_wake=on_wake,
+                         on_sleep=lambda: print("  (asleep)"),
                          note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)
     except KeyboardInterrupt:
         print()

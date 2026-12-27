@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import deque
 
 import numpy as np
 
@@ -12,6 +13,10 @@ from .turns import FRAME_S
 TAIL_FRAMES = 10                        # half-duplex: ignore 0.3 s after playback
 GRACE_FRAMES = round(0.5 / FRAME_S)     # playback cannot be interrupted while AEC settles
 MAX_PAUSE_FRAMES = round(1.5 / FRAME_S)  # speech with no words for this long is noise
+REPLAY_FRAMES = round(1.5 / FRAME_S)     # audio replayed on waking, for one-breath requests
+FOLLOW_UP_FRAMES = round(8 / FRAME_S)    # quiet this long puts Adam back to sleep
+WAKE_PHRASE = re.compile(r"^\W*(?:(?:hey|hay|hi|okay|ok|so)\b\W*){0,3}(?:(?:adam|atom|adams)\b\W*)?",
+                         re.IGNORECASE)
 BACKCHANNEL = {"mm", "mhm", "mmhmm", "hmm", "uh", "um", "ah", "oh",
                "yeah", "yes", "okay", "ok", "right", "sure"}
 STOP = {"stop", "wait", "quiet", "enough", "shut"}
@@ -21,6 +26,15 @@ AROUND_STOP = {"no", "please", "adam", "it", "talking", "okay", "now", "up",
 
 def words(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9']+", text.lower()))
+
+
+def strip_wake(text: str) -> str:
+    """The request without the "Hey Adam" in front of it."""
+    match = WAKE_PHRASE.match(text)
+    said = words(match.group())
+    if "adam" in said or "atom" in said or not words(text[match.end():]):
+        return text[match.end():]
+    return text
 
 
 def interrupts(heard: str, spoken: list[str]) -> bool:
@@ -39,25 +53,36 @@ def is_stop(heard: str) -> bool:
 
 def converse(frames, listener, responder, player, on_event, on_reply_done, barge=True,
              recheck=lambda: "", key_pressed=lambda: False, note=None,
-             spotter=None) -> None:
+             spotter=None, wake=None, on_wake=lambda: None, on_sleep=lambda: None) -> None:
     """recheck: transcript of the latest raw audio. key_pressed: the stop key.
     note: called with what was picked up while speaking (--debug).
-    spotter: hears "stop" by itself; only safe when the microphone hears no echo."""
+    spotter: hears "stop" by itself; only safe when the microphone hears no echo.
+    wake: hears \"Hey Adam\"; without it Adam is always listening."""
     speaking = paused = False
     playing = held = 0
     tail = TAIL_FRAMES
     asked_at = 0.0
+    asleep = wake is not None
+    woken_by_voice = False  # the wake phrase is still in front of the next request
+    quiet = 0
+    recent: deque = deque(maxlen=REPLAY_FRAMES)
     heard_frames, loudest = 0, 0.0
     stopped = False  # the turn in progress is the "stop" already acted on
 
     def answer(event: Final) -> None:
-        nonlocal speaking, playing, tail, asked_at, stopped
-        misheard, stopped = stopped and len(words(event.text).split()) <= 2, False
-        if misheard or is_stop(event.text):
+        nonlocal speaking, playing, tail, asked_at, stopped, woken_by_voice
+        text = event.text
+        if woken_by_voice:
+            text = strip_wake(text)
+            if not words(text):
+                return  # only the wake phrase; the request comes next
+            woken_by_voice = False
+        misheard, stopped = stopped and len(words(text).split()) <= 2, False
+        if misheard or is_stop(text):
             responder.unanswered = None
             return
         asked_at = listener.last_speech
-        responder.respond(event.text)
+        responder.respond(text)
         speaking, playing, tail = True, 0, TAIL_FRAMES
         if spotter:
             spotter.reset()
@@ -84,8 +109,44 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
         said = set(words(heard).split())
         return bool(said & STOP - set(words(" ".join(player.started)).split()))
 
+    def hear(frame) -> None:
+        """A frame while Adam is not speaking."""
+        nonlocal stopped
+        listener.barging = False
+        if event := listener.feed(frame):
+            on_event(event)
+            if isinstance(event, Final):
+                answer(event)
+        elif not listener.active:
+            stopped = False
+
     for frame in frames:
-        if key_pressed() and speaking:
+        pressed = key_pressed()
+        if asleep:
+            recent.append(frame)
+            woken = wake.feed(frame)
+            if not (woken or pressed):
+                continue
+            asleep, woken_by_voice, quiet = False, not pressed, 0
+            listener.reset()
+            on_wake()
+            if pressed:
+                hear(frame)
+            else:
+                for earlier in recent:
+                    hear(earlier)
+            continue
+        if wake and not speaking and not listener.active and not pressed:
+            quiet += 1
+            if quiet > FOLLOW_UP_FRAMES:
+                asleep = True
+                wake.reset()
+                recent.clear()
+                on_sleep()
+                continue
+        else:
+            quiet = 0
+        if pressed and speaking:
             silence()
             listener.reset()
             continue
@@ -106,13 +167,7 @@ def converse(frames, listener, responder, player, on_event, on_reply_done, barge
             if not barge:
                 continue
         if not speaking:
-            listener.barging = False
-            if event := listener.feed(frame):
-                on_event(event)
-                if isinstance(event, Final):
-                    answer(event)
-            elif not listener.active:
-                stopped = False
+            hear(frame)
             continue
         if not barge:
             tail = TAIL_FRAMES

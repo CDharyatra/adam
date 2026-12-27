@@ -1,7 +1,7 @@
-"""Spots the single word "stop" (sherpa-onnx keyword spotter).
+"""sherpa-onnx keyword spotter, for "Hey Adam" and for "stop".
 
-The dictation model often returns nothing for one short word; this one only
-listens for the words in its keywords file.
+It only listens for the words in its keywords file, which also suits single
+short words that the dictation model often returns nothing for.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import numpy as np
 import sherpa_onnx
 
 
-class StopSpotter:
+class KeywordSpotter:
     def __init__(self, model_dir: Path, keywords: Path):
         d = Path(model_dir)
         parts = {name: str(d / f"{name}-epoch-12-avg-2-chunk-16-left-64.int8.onnx")
