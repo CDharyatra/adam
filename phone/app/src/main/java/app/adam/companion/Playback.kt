@@ -27,7 +27,8 @@ class Playback(context: Context) {
                 report(Outcome("sent"))
             }
             "playing" -> report(Outcome(if (audio.isMusicActive) "playing_unknown" else "unsupported"))
-            "volume_up", "volume_down", "mute" -> report(volume(command))
+            "volume_up", "volume_down" -> report(volume(command))
+            "mute", "unmute" -> report(mute(command == "mute"))
             else -> report(Outcome(if (audio.isMusicActive || command != "seek") "unsupported"
                                    else "nothing"))
         }
@@ -52,15 +53,21 @@ class Playback(context: Context) {
         look()
     }
 
+    private fun mute(wanted: Boolean): Outcome {
+        val stream = AudioManager.STREAM_MUSIC
+        if (audio.isStreamMute(stream) == wanted) return Outcome("already")
+        audio.adjustStreamVolume(
+            stream, if (wanted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+            AudioManager.FLAG_SHOW_UI)
+        return Outcome(if (audio.isStreamMute(stream) == wanted) "done" else "sent")
+    }
+
     private fun volume(command: String): Outcome {
         val stream = AudioManager.STREAM_MUSIC
         val before = audio.getStreamVolume(stream) to audio.isStreamMute(stream)
-        val direction = when (command) {
-            "volume_up" -> AudioManager.ADJUST_RAISE
-            "volume_down" -> AudioManager.ADJUST_LOWER
-            else -> AudioManager.ADJUST_TOGGLE_MUTE
-        }
-        repeat(if (command == "mute") 1 else 2) {
+        val direction = if (command == "volume_up") AudioManager.ADJUST_RAISE
+            else AudioManager.ADJUST_LOWER
+        repeat(2) {
             audio.adjustStreamVolume(stream, direction, AudioManager.FLAG_SHOW_UI)
         }
         val after = audio.getStreamVolume(stream) to audio.isStreamMute(stream)

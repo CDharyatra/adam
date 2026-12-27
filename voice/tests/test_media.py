@@ -130,3 +130,36 @@ def test_volume_on_the_phone(tmp_path, words, command):
 def test_other_sentences_go_to_the_model(tmp_path, words):
     context = Context(Store(tmp_path / "a.db"), media=Player(SONG))
     assert [c for c in load(context).intercept(words) if c.name == "media"] == []
+
+
+class Speaker:
+    def __init__(self, muted):
+        self.state = muted
+
+    def muted(self):
+        return self.state
+
+    def set(self, muted):
+        self.state = muted
+
+
+@pytest.mark.parametrize("words,start,end,reply", [
+    ("mute", False, True, "Muted your laptop."),
+    ("mute it", True, True, "Your laptop is already muted."),
+    ("unmute", True, False, "Unmuted your laptop."),
+    ("unmute the sound", False, False, "Your laptop isn't muted."),
+])
+def test_mute_and_unmute_are_not_a_toggle(tmp_path, words, start, end, reply):
+    speaker = Speaker(start)
+    context = Context(Store(tmp_path / "a.db"), media=Player(None), speaker=speaker, timeout=0.0)
+    brain = Brain(lambda m: "", context, load(context))
+    said, _ = brain.say("p1", f"{words} on my laptop", None, set(), None)
+    assert (said, speaker.state) == (reply, end)
+
+
+def test_the_phone_is_told_which_of_the_two(tmp_path):
+    say, orders = make(tmp_path, Player(None), lambda c: "done")
+    assert say("unmute") == "Unmuted your phone." and say("mute") == "Muted your phone."
+    assert orders == [("unmute", 0), ("mute", 0)]
+    say, _ = make(tmp_path, Player(None), lambda c: "already")
+    assert say("unmute") == "Your phone isn't muted."

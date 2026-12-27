@@ -24,6 +24,22 @@ def _name(source: str) -> str:
     return source.split("!")[0].split(".")[0]
 
 
+class WindowsSpeaker:
+    """The laptop's mute switch, read and set rather than toggled."""
+
+    def _volume(self):
+        import comtypes
+        from pycaw.pycaw import AudioUtilities
+        comtypes.CoInitialize()  # each thread that asks needs this
+        return AudioUtilities.GetSpeakers().EndpointVolume
+
+    def muted(self) -> bool:
+        return bool(self._volume().GetMute())
+
+    def set(self, muted: bool) -> None:
+        self._volume().SetMute(int(muted), None)
+
+
 class WindowsMedia:
     async def _session(self):
         from winrt.windows.media.control import (

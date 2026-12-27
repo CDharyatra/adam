@@ -9,9 +9,9 @@ from ..tools import Action, Capability, Said, Status
 from .sums import number
 
 # volume on the laptop: virtual key, how many presses
-_KEYS = {"volume_up": (0xAF, 5), "volume_down": (0xAE, 5), "mute": (0xAD, 1)}
-_WORDS = {"volume_up": "volume up", "volume_down": "volume down", "mute": "mute"}
-COMMANDS = ("play", "pause", "next", "previous", "seek", "playing", *_KEYS)
+_KEYS = {"volume_up": (0xAF, 5), "volume_down": (0xAE, 5)}
+_WORDS = {"volume_up": "volume up", "volume_down": "volume down"}
+COMMANDS = ("play", "pause", "next", "previous", "seek", "playing", *_KEYS, "mute", "unmute")
 
 _LEAD = r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:can|could|would) you )?(?:please )?"
 _THING = r"(?: (?:it|this|that|(?:the |this |that |my )?(?:video|music|song|track|playback|one)))?"
@@ -29,7 +29,8 @@ _PATTERNS = [(command, re.compile(_LEAD + pattern + _TAIL, re.IGNORECASE)) for c
                   r"(?:volume|sound)|increase the volume)"),
     ("volume_down", r"(?:volume down|quieter|softer|turn (?:it|the volume|the sound) down|turn "
                     r"down the (?:volume|sound)|decrease the volume|lower the volume)"),
-    ("mute", r"(?:mute|unmute)(?: it| the sound| the volume)?"))]
+    ("mute", r"mute(?: it| the sound| the volume)?"),
+    ("unmute", r"unmute(?: it| the sound| the volume)?"))]
 _SEEK = re.compile(
     _LEAD + r"(?:(?:go|skip|jump|seek|move|wind)(?: the video| the song| it)? )?"
     r"(back|backwards|ahead|forward|forwards|rewind|fast forward)(?: by)? "
@@ -68,6 +69,16 @@ def capabilities(context) -> list[Capability]:
             time.sleep(0.1)
         return True
 
+    def laptop_mute(wanted: bool) -> str | Action:
+        if context.speaker.muted() == wanted:
+            return Said("Your laptop is already muted." if wanted else "Your laptop isn't muted.")
+        word = "mute" if wanted else "unmute"
+        done = f"{word.title()}d your laptop."
+        return Action(word, lambda: context.speaker.set(wanted), done,
+                      f"I tried to {word} your laptop, but it didn't change.",
+                      verify=lambda: Status.DONE if context.speaker.muted() == wanted
+                      else Status.UNCONFIRMED, report=lambda: Said(done))
+
     def on_laptop(command: str, seconds: int) -> str | Action:
         if command in _KEYS:
             code, times = _KEYS[command]
@@ -78,6 +89,8 @@ def capabilities(context) -> list[Capability]:
 
             said = f"I pressed {_WORDS[command]} on your laptop."
             return Action(_WORDS[command], tap, said, said)
+        if command in ("mute", "unmute"):
+            return laptop_mute(command == "mute")
         before = context.media.now()
         if before is None:
             return Said("Nothing is playing on your laptop.", ok=False)
@@ -122,7 +135,8 @@ def capabilities(context) -> list[Capability]:
         answer.update(request.perform(
             {"action": "media", "command": command, "seconds": seconds}) or {})
         status = answer.get("status")
-        laptop_has_it = command not in _KEYS and context.media.now() is not None
+        sound = command in _KEYS or command in ("mute", "unmute")
+        laptop_has_it = not sound and context.media.now() is not None
         if not named and laptop_has_it and (status == "nothing" or (
                 status == "unsupported" and command in ("seek", "playing"))):
             return on_laptop(command, seconds)  # nothing here, so the laptop was meant
@@ -135,6 +149,15 @@ def capabilities(context) -> list[Capability]:
             way = "back" if seconds < 0 else "forward"
             return Said(f"I can't seek on your phone. Double-tap the {side} side of the video "
                         f"to go {way}.", ok=False)
+        if command in ("mute", "unmute"):
+            if status == "already":
+                return Said("Your phone is already muted." if command == "mute"
+                            else "Your phone isn't muted.")
+            if status != "done":
+                return Said(f"I tried to {command} your phone, but it didn't change.", ok=False)
+            done = f"{command.title()}d your phone."
+            return Action(command, lambda: None, done, done, device="phone",
+                          verify=lambda: Status.DONE)
         if status == "already":
             return Said("It's already playing on your phone.")
         words = {"play": "Playing", "pause": "Paused"}
