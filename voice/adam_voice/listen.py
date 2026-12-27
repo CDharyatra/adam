@@ -15,6 +15,12 @@ from .setup import ROOT
 from .turns import FRAME_S, End, Start, TurnDetector, TurnSettings
 
 
+# a sentence does not end on one of these: the speaker has only paused
+_DANGLING = {"a", "an", "the", "of", "to", "and", "or", "but", "for", "with", "from", "my",
+             "because", "if", "than", "into", "about", "by"}
+HOLD_FRAMES = round(2.0 / FRAME_S)  # how long to wait for the rest of such a sentence
+
+
 @dataclass(frozen=True)
 class Partial:
     text: str
@@ -32,13 +38,14 @@ class Listener:
     def __init__(self, vad, detector: TurnDetector, stt):
         self._vad, self._detector, self._stt = vad, detector, stt
         self._active, self._shown = False, ""
+        self._held, self._waited = "", 0  # the first part of a sentence broken by a pause
         self.last_speech = 0.0  # perf_counter time of the latest speech frame
         self.speech = 0.0  # speech probability of the latest frame
 
     @property
     def active(self) -> bool:
         """A turn is in progress."""
-        return self._active
+        return self._active or bool(self._held)
 
     @property
     def barging(self) -> bool:
@@ -59,6 +66,7 @@ class Listener:
         return self._stt.finish()
 
     def reset(self) -> None:
+        self._held, self._waited = "", 0
         self._active = False
         self._detector.reset()
         self._vad.reset()
@@ -73,17 +81,27 @@ class Listener:
             self._stt.start()
             return self._partial(self._stt.feed(event.audio))
         if not self._active:
+            if self._held:
+                self._waited += 1
+                if self._waited >= HOLD_FRAMES:
+                    held, self._held = self._held, ""
+                    return Final(held, "timeout")
             return None
         text = self._stt.feed(frame)
         if isinstance(event, End):
             self._active = False
             self._vad.reset()
-            final = self._stt.finish()
+            final = f"{self._held} {self._stt.finish()}".strip()
+            self._held, self._waited = "", 0
+            last = final.lower().rstrip(" .,?!").rsplit(" ", 1)[-1]
+            if last in _DANGLING and event.reason != "max":
+                self._held = final
+                return self._partial(final)
             return Final(final, event.reason) if final else None
         return self._partial(text)
 
     def _partial(self, text: str) -> Partial | None:
-        text = text.strip()
+        text = f"{self._held} {text}".strip() if self._active else text.strip()
         if not text or text == self._shown:
             return None
         self._shown = text

@@ -65,6 +65,13 @@ class Responder:
         self.unanswered: str | None = None  # cut off before anything was said
         self.marks: dict[str, float] = {}  # perf_counter times for the last reply
 
+    def use(self, player, synthesize, on_chunk: Callable[[str], None] = None) -> None:
+        """Speak somewhere else from now on. The conversation itself stays."""
+        self.cancel()
+        self.wait()
+        self._player, self._tts = player, synthesize
+        self._on_chunk = on_chunk or (lambda text: None)
+
     @property
     def busy(self) -> bool:
         return bool(self._worker and self._worker.is_alive()) or not self._player.idle

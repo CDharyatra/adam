@@ -183,3 +183,10 @@ def test_a_search_nobody_asked_for_is_not_run(tmp_path):
     rig = Rig(tmp_path, model=[calls])
     assert rig.say("subscribe to MKBHD") == "I can't do that yet."
     assert rig.orders == [] and rig.missed == ["subscribe to MKBHD"]
+
+
+def test_the_same_phrase_is_synthesized_once():
+    from adam_voice.stages.tts import Remembered
+    made = []
+    speak = Remembered(lambda text: made.append(text) or (text, 1))
+    assert speak("Done.") == speak("Done.") == ("Done.", 1) and made == ["Done."]

@@ -37,8 +37,10 @@ class Refuse(Exception):
 
 
 class LinkServer:
-    def __init__(self, devices: Devices, brain, cert: Path, key: Path, host: str, port: int):
-        self._devices, self._brain = devices, brain
+    def __init__(self, devices: Devices, brain, cert: Path, key: Path, host: str, port: int,
+                 voice=None):
+        """voice(talk, send, send_audio) makes a spoken session, if speech is set up."""
+        self._devices, self._brain, self._voice = devices, brain, voice
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(cert, key)
@@ -57,9 +59,12 @@ class LinkServer:
         lock = threading.Lock()
 
         def send(type: str, **fields) -> None:
+            send_raw(json.dumps({"v": 1, "type": type, **fields}))
+
+        def send_raw(data) -> None:
             with lock:
                 try:
-                    ws.send(json.dumps({"v": 1, "type": type, **fields}))
+                    ws.send(data)
                 except ConnectionClosed:
                     pass
 
@@ -67,7 +72,7 @@ class LinkServer:
             device, hello = self._sign_in(ws, send)
             send("welcome", device=device, protocol=PROTOCOL[1], laptop=platform.node(),
                  regions=self._brain.regions())
-            self._talk(ws, send, device, set(hello.get("actions", [])))
+            self._talk(ws, send, send_raw, device, set(hello.get("actions", [])))
         except Refuse as e:
             send("error", code=e.code, message=e.message)
         except (ConnectionClosed, TimeoutError):
@@ -100,7 +105,7 @@ class LinkServer:
                 return proof["device"], hello
         raise Refuse("unpaired", "This phone is not paired with the laptop.")
 
-    def _talk(self, ws, send, device: str, actions: set) -> None:
+    def _talk(self, ws, send, send_raw, device: str, actions: set) -> None:
         waiting: dict[str, queue.Queue] = {}  # things asked of the phone, not yet answered
 
         def perform(action: dict) -> dict | None:
@@ -114,7 +119,38 @@ class LinkServer:
             finally:
                 waiting.pop(ask, None)
 
+        session = None
+
+        def spoken(message):
+            nonlocal session
+            if message["type"] == "voice_start":
+                if session:
+                    session.stop()
+                if not self._voice:
+                    send("voice", state="ended", reason="no_speech")
+                    return
+                where = message.get("location")
+                location = (where["lat"], where["lon"], where.get("accuracy_m")) if where else None
+                talk = self._brain.voice(device, location, actions, perform)
+                session = self._voice(talk, send, send_raw)
+                session.start()
+            elif session and message["type"] == "voice_stop":
+                session.stop()
+            elif session and message["type"] == "played":
+                session.played(int(message["id"]), str(message["what"]))
+
+        try:
+            self._receive(ws, send, device, actions, perform, waiting, spoken, lambda: session)
+        finally:
+            if session:
+                session.stop("lost")
+
+    def _receive(self, ws, send, device, actions, perform, waiting, spoken, session) -> None:
         for raw in ws:
+            if isinstance(raw, bytes):
+                if current := session():
+                    current.audio(raw)
+                continue
             message = json.loads(raw)
             if not self._devices.key_of(device):
                 raise Refuse("unpaired", "This phone was removed on the laptop.")
@@ -125,7 +161,11 @@ class LinkServer:
                 threading.Thread(target=self._say, args=(send, device, message, actions, perform),
                                  daemon=True).start()
             elif message["type"] == "stop":
+                if current := session():
+                    current.stop()
                 self._brain.stop(device)
+            elif message["type"] in ("voice_start", "voice_stop", "played"):
+                spoken(message)
 
     def _say(self, send, device: str, message: dict, actions: set, perform) -> None:
         where = message.get("location")

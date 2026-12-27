@@ -42,6 +42,10 @@ def serve(host: str | None = None) -> int:
     from .. import windows
     from ..actionlog import ActionLog, ConversationLog
     from ..capabilities import Context, load
+    from ..handover import Floor, SharedHistory
+    from ..listen import build_listener
+    from ..stages.tts import KokoroTts
+    from .voice import VoiceSession
     from ..__main__ import place_services
     from ..stages.llm import LlamaServer, LlmError
     from ..store import Store
@@ -71,9 +75,23 @@ def serve(host: str | None = None) -> int:
     index = services["places"]
     brain = Brain(lambda m: model_server.stream(m, max_tokens=300, tools=toolbox.specs()), context,
                   toolbox, lambda: [r[0] for r in index.regions()] if index else [],
-                  record=ConversationLog(DATA / "conversations.jsonl").add)
+                  record=ConversationLog(DATA / "conversations.jsonl").add,
+                  shared=SharedHistory(DATA / "history.json"))
     cert, key, fingerprint = certificate(DATA)
-    link = LinkServer(Devices(DATA / "devices.json"), brain, cert, key, host, PORT)
+    voice = None
+    try:
+        speech = config["tts"]
+        tts = KokoroTts(*config.require(speech["model"], speech["voices"]), speech["voice"])
+        listener = build_listener(config)
+        tts.synthesize("Ready.")  # the first use is slow
+        "".join(model_server.stream([{"role": "user", "content": "Hi"}], max_tokens=1))
+        floor, times = Floor(DATA / "floor.json"), ConversationLog(DATA / "voice_timings.jsonl")
+
+        def voice(talk, send, send_audio):
+            return VoiceSession(talk, listener, tts.synthesize, send, send_audio, floor, times.add)
+    except MissingModel as e:
+        print(f"Phones can type but not talk: {e}")
+    link = LinkServer(Devices(DATA / "devices.json"), brain, cert, key, host, PORT, voice)
     link.start()
     found = json.dumps({"port": link.port, "cert": fingerprint}).encode()
     threading.Thread(target=answer_searches, args=(host, found), daemon=True).start()
