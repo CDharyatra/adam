@@ -16,6 +16,7 @@ class Store:
         self._db.execute("create table if not exists timers "
                          "(id integer primary key, label text, due text, message text)")
         self._db.execute("create table if not exists notes (id integer primary key, text text)")
+        self._db.execute("create table if not exists forgotten (text text)")
 
     def _query(self, sql: str, *values) -> list:
         with self._lock:
@@ -48,4 +49,10 @@ class Store:
         return self._query("select id, text from notes order by id")
 
     def remove_note(self, note_id: int) -> None:
-        self._query("delete from notes where id = ?", note_id)
+        with self._lock, self._db:  # moved aside, never erased
+            self._db.execute("begin")
+            self._db.execute("insert into forgotten select text from notes where id = ?", (note_id,))
+            self._db.execute("delete from notes where id = ?", (note_id,))
+
+    def forgotten(self) -> list[str]:
+        return [text for text, in self._query("select text from forgotten")]

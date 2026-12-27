@@ -3,7 +3,7 @@
 from adam_voice.conversation import converse
 from adam_voice.listen import Final
 from adam_voice.responder import Responder
-from adam_voice.tools import Confirm, ToolCall
+from adam_voice.tools import Confirm, Said, ToolCall
 from test_conversation import Listener, Player
 from test_conversation import Responder as FakeResponder
 from test_responder import InstantPlayer, synthesize
@@ -113,3 +113,63 @@ def test_a_due_timer_is_announced_even_while_asleep_and_can_be_stopped():
     converse(iter(range(5)), listener, responder, player, lambda e: None, lambda at: None,
              wake=Deaf(), alerts=lambda: next(due, []), on_wake=lambda: woke.append(True))
     assert responder.announced == ["Your timer is up."] and listener.heard == [2, 3, 4]
+
+
+class Steps:
+    """A toolbox that does what each call name says."""
+
+    def __init__(self):
+        self.done = []
+
+    def run(self, call, said=None):
+        if call.name == "ask":
+            return Confirm("Sure?", lambda: self.done.append("asked") or "Done the risky one.")
+        if call.name == "fail":
+            return Said("That failed.", ok=False)
+        self.done.append(call.name)
+        return Said(f"Did {call.name}.")
+
+
+def calls(*names):
+    return [ToolCall(n, {}) for n in names]
+
+
+def test_several_actions_run_in_order():
+    box = Steps()
+    responder, player, _ = make(box, calls("one", "two"))
+    say(responder, "do both")
+    assert box.done == ["one", "two"] and player.started == ["Did one.", "Did two."]
+
+
+def test_a_failure_stops_the_remaining_steps():
+    box = Steps()
+    responder, _, _ = make(box, calls("one", "fail", "two"))
+    say(responder, "do all")
+    assert box.done == ["one"]
+
+
+def test_a_question_pauses_the_steps_and_yes_continues_them():
+    box = Steps()
+    responder, player, _ = make(box, calls("one", "ask", "two"))
+    say(responder, "do all")
+    assert box.done == ["one"]
+    say(responder, "yes")
+    assert box.done == ["one", "asked", "two"]
+    assert player.started[-1] == "Did two."
+
+
+def test_no_drops_the_remaining_steps():
+    box = Steps()
+    responder, _, _ = make(box, calls("ask", "two"))
+    say(responder, "do all")
+    say(responder, "no")
+    assert box.done == []
+
+
+def test_one_commands_actions_are_remembered_as_one_message():
+    responder, _, seen = make(Steps(), calls("one", "two"), ["Sure."])
+    say(responder, "do both")
+    say(responder, "thanks")
+    assert [m["role"] for m in seen[1]] == ["system", "user", "assistant", "tool", "tool", "user"]
+    ids = [c["id"] for c in seen[1][2]["tool_calls"]]
+    assert ids == [m["tool_call_id"] for m in seen[1][3:5]] and len(set(ids)) == 2

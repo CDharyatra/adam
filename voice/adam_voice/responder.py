@@ -25,9 +25,11 @@ NO_TOOLS = (
 TOOLS = (
     "You act on the laptop only through the tools. Call a tool only when the user asks for that "
     "action; if a needed detail is missing, ask for it. Never claim you did something without "
-    "calling a tool for it. You cannot send messages or email yet."
+    "calling a tool for it. To do several things, call several tools at once. "
+    "You cannot send messages or email yet."
 )
 CONFIRM_S = 20  # how long a yes counts
+MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
 
@@ -39,6 +41,7 @@ class Responder:
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
         self._pending: Confirm | None = None
+        self._rest: tuple[list, str] = ([], "")  # steps waiting for that yes
         self.pending_until = 0.0
         self._generation = 0
         self._worker: threading.Thread | None = None
@@ -77,9 +80,9 @@ class Responder:
         answer = None
         if self.awaiting:  # anything but a plain yes leaves things as they are
             if is_yes(text):
-                answer = self._pending.do
+                answer = self._confirmed(self._pending, *self._rest)
             elif is_no(text):
-                answer = lambda: "Okay, I left it."
+                answer = lambda chunks, actions, generation: chunks.put("Okay, I left it.")
         self._pending = None
         self._worker = threading.Thread(target=self._run, args=(text, self._generation, answer),
                                         daemon=True)
@@ -100,30 +103,63 @@ class Responder:
     def _produce(self, messages, generation, chunks: queue.Queue, errors: list,
                  actions: list) -> None:
         said = messages[-1]["content"]
-        splitter = ClauseSplitter()
+        splitter, calls = ClauseSplitter(), []
         try:
             for delta in self._llm(messages):
                 if generation != self._generation:
                     return
                 self._mark("first_token")
                 if isinstance(delta, ToolCall):
-                    delta = f"{self._act(delta, said, actions)}\n"
+                    calls.append(delta)
+                    continue
                 for chunk in splitter.feed(delta):
                     chunks.put(chunk)
             for chunk in splitter.flush():
                 chunks.put(chunk)
+            self._steps(calls, said, actions, generation, chunks)
         except Exception as e:  # the server can fail in many ways; tell the user
             errors.append(e)
         finally:
             chunks.put(_DONE)
 
-    def _act(self, call: ToolCall, said: str, actions: list) -> str:
-        result = self._toolbox.run(call, said)
-        if isinstance(result, Confirm):
-            self._pending, self.pending_until = result, time.monotonic() + CONFIRM_S
-            result = result.question
-        actions.append((call, result))
-        return result
+    def _steps(self, calls: list, said: str, actions: list, generation: int,
+               chunks: queue.Queue) -> None:
+        """Run the calls in order, up to the first question or failure."""
+        for i, call in enumerate(calls[:MAX_STEPS]):
+            if generation != self._generation:
+                return  # "stop" means the rest is not done
+            result = self._toolbox.run(call, said)
+            asked = isinstance(result, Confirm)
+            if asked:
+                self._pending, self._rest = result, (calls[i + 1:], said)
+                self.pending_until = time.monotonic() + CONFIRM_S
+                result = result.question
+            actions.append((call, str(result)))
+            self._put(result, chunks)
+            if asked or not getattr(result, "ok", True):
+                return
+
+    def _confirmed(self, confirm: Confirm, rest: list, said: str):
+        def answer(chunks, actions, generation) -> None:
+            result = confirm.do()
+            self._put(result, chunks)
+            if getattr(result, "ok", True):
+                self._steps(rest, said, actions, generation, chunks)
+        return answer
+
+    @staticmethod
+    def _put(text: str, chunks: queue.Queue) -> None:
+        splitter = ClauseSplitter()
+        for chunk in [*splitter.feed(f"{text}\n"), *splitter.flush()]:
+            chunks.put(chunk)
+
+    def _answer(self, answer, chunks, errors, actions, generation) -> None:
+        try:
+            answer(chunks, actions, generation)
+        except Exception as e:
+            errors.append(e)
+        finally:
+            chunks.put(_DONE)
 
     def _run(self, text: str, generation: int, answer=None) -> None:
         local = datetime.now().astimezone()
@@ -135,8 +171,9 @@ class Responder:
                     *self.history, {"role": "user", "content": text}]
         chunks, errors, actions = queue.Queue(), [], []
         if answer:  # the reply to a yes or no needs no model
-            chunks.put(answer())
-            chunks.put(_DONE)
+            threading.Thread(target=self._answer,
+                             args=(answer, chunks, errors, actions, generation),
+                             daemon=True).start()
         else:
             threading.Thread(target=self._produce,
                              args=(messages, generation, chunks, errors, actions),
@@ -153,13 +190,14 @@ class Responder:
             self.pending_until = time.monotonic() + CONFIRM_S
         if actions:  # it happened, whether or not the result was heard
             self.history.append({"role": "user", "content": text})
-            for call, result in actions:
-                call_id = f"call{len(self.history)}"
-                self.history += [
-                    {"role": "assistant", "content": "", "tool_calls": [{
-                        "id": call_id, "type": "function", "function": {
-                            "name": call.name, "arguments": json.dumps(call.arguments or {})}}]},
-                    {"role": "tool", "tool_call_id": call_id, "content": result}]
+            made, results = [], []
+            for i, (call, result) in enumerate(actions):
+                call_id = f"call{len(self.history)}_{i}"
+                made.append({"id": call_id, "type": "function", "function": {
+                    "name": call.name, "arguments": json.dumps(call.arguments or {})}})
+                results.append({"role": "tool", "tool_call_id": call_id, "content": result})
+            # one message for them all, or the model learns to make one call at a time
+            self.history += [{"role": "assistant", "content": "", "tool_calls": made}, *results]
         elif heard:  # keep only what was actually played
             self.history += [{"role": "user", "content": text},
                              {"role": "assistant", "content": heard}]

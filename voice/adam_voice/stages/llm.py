@@ -89,7 +89,8 @@ class LlamaServer:
         body = {"messages": messages, "stream": True, "max_tokens": max_tokens,
                 "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False}}
         if tools:
-            body.update(tools=tools, temperature=0.3)  # steadier choice of tool
+            # a low temperature chooses more steadily; parallel calls give every step at once
+            body.update(tools=tools, temperature=0.3, parallel_tool_calls=True)
         request = urllib.request.Request(
             f"{self._url}/v1/chat/completions", json.dumps(body).encode(),
             {"Content-Type": "application/json"})

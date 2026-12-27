@@ -11,7 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .actions import build_toolbox
+from . import windows
+from .actionlog import ActionLog
+from .capabilities import Context, load
 from .config import MissingModel, load_config
 from .conversation import converse
 from .echo import EchoCanceller, needs_echo_cancel
@@ -69,7 +71,14 @@ def main(argv=None) -> int:
                         help="always listen, without waiting for \"Hey Adam\"")
     parser.add_argument("--debug", action="store_true",
                         help="show what is picked up while Adam speaks")
+    parser.add_argument("--log", action="store_true", help="show the actions Adam has taken")
     args = parser.parse_args(argv)
+    action_log = ActionLog(ROOT / "data" / "actions.jsonl")
+    if args.log:
+        for e in action_log.entries():
+            print(f"{e['time']}  {e['device']}  {e['action']}: {e['target']}  [{e['result']}]"
+                  + (f"  {e['content']}" if e["content"] else ""))
+        return 0
     server = None
     try:
         config = load_config(ROOT / "config.toml")
@@ -90,10 +99,11 @@ def main(argv=None) -> int:
         "".join(server.stream([{"role": "user", "content": "Hi"}], max_tokens=1))
 
         store = Store(ROOT / "data" / "adam.db")
-        toolbox = build_toolbox(store, config["apps"])
+        toolbox = load(Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
+                               code=windows.vscode()), action_log)
         with SilentPlayer() if args.mute else Speaker() as player:
             responder = Responder(
-                lambda m: server.stream(m, max_tokens=200, tools=toolbox.specs()), tts.synthesize,
+                lambda m: server.stream(m, max_tokens=300, tools=toolbox.specs()), tts.synthesize,
                 player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox)
             if args.text:
                 for text in args.text:
