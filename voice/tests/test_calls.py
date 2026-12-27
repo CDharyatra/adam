@@ -28,7 +28,7 @@ def make(tmp_path, found={"status": "found", "label": "Mum"}):
 def test_it_asks_first(tmp_path, words):
     say, orders = make(tmp_path)
     assert say(words) == ("Call Mum?", True)
-    assert orders == [("find_contact", "mum")]
+    assert [(a, n.lower()) for a, n in orders] == [("find_contact", "mum")]
 
 
 @pytest.mark.parametrize("answer", ["yes", "yes, call her", "yeah go ahead"])

@@ -29,6 +29,8 @@ work until asked. **Blocker** = cannot publish that feature or product as is.
 | 22 | [Spotify development mode](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) also requires the app owner to keep Premium, and some endpoints were removed | Blocker (with 1) | Phone intents and media keys for the public build |
 | 23 | Notification access for media details and seeking | Unconfirmed | Read the Play policy before step 2 ships; optional feature |
 | 24 | The old app in `app/` uses an accessibility service | Blocker if ever shipped | Delete it (awaiting approval) |
+| 25 | "Appear on top" permission, used only so "open X" works while another app is in front | Review risk | Explain in the listing; the app works without it while on screen |
+| 26 | `CALL_PHONE` and a microphone foreground service need declarations and a demonstration video | Required | Declare before release; calling could fall back to opening the dialler |
 
 Google Maps links need no key or billing. Sign-ins must use OAuth with PKCE, so
 no secret ships.
