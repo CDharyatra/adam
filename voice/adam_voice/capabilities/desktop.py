@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from ..tools import Action, Capability, Said
+from ..tools import Action, Capability, Said, Status
 
 # Windows virtual keys, how often to press each, and what to call it
 _KEYS = {"play": (0xB3, 1, "play/pause"), "pause": (0xB3, 1, "play/pause"),
@@ -27,6 +27,17 @@ def capabilities(context) -> list[Capability]:
         if key not in apps:
             return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
         app = apps[key]
+        request = context.request
+        if request.target == "phone":
+            if request.device != "phone":
+                return Said("I can't send that to your phone from here.", ok=False)
+            if not app.get("url"):
+                return Said(f"A web page can't open {_spoken(key)} on your phone. "
+                            "Say on my laptop to open it there.", ok=False)
+            ready = f"Tap to open {_spoken(key)}."
+            return Action(key, lambda: request.links.append(
+                {"label": f"Open {_spoken(key)}", "url": app["url"]}), ready, ready,
+                verify=lambda: Status.NEEDS_TAP, needs_tap=ready)
         if process := app.get("process"):
             there = lambda: process.lower() in (p.lower() for p in context.processes())
         else:
@@ -46,7 +57,10 @@ def capabilities(context) -> list[Capability]:
             return None
         return f"I can only open: {', '.join(apps)}."
 
-    def media(action: str) -> Action:
+    def media(action: str) -> str | Action:
+        if context.request.target == "phone":
+            return Said("A web page can't control your phone's media. "
+                        "Say on my laptop to control the laptop.", ok=False)
         code, times, label = _KEYS[action]
 
         def tap() -> None:

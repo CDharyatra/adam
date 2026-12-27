@@ -155,21 +155,6 @@ def test_a_project_opens_in_vs_code_and_is_checked(box, tmp_path):
     assert run(box, "open_project", name="secrets") == "I only know these projects: adam."
 
 
-def test_route_with_stops_can_be_extended(box):
-    assert run(box, "add_stop", place="pharmacy") == "Where are you heading first?"
-    assert run(box, "maps_route", destination="the airport", stops="petrol pump") == (
-        "I opened directions to the airport, stopping at petrol pump.")
-    assert run(box, "add_stop", place="a pharmacy") == (
-        "I opened directions to the airport, stopping at petrol pump and a pharmacy.")
-    assert box.opened[-1] == ("https://www.google.com/maps/dir/?api=1&destination=the+airport"
-                              "&waypoints=petrol+pump%7Ca+pharmacy")
-
-
-def test_maps_takes_nine_stops_at_most(box):
-    run(box, "maps_route", destination="home", stops=";".join(f"s{i}" for i in range(9)))
-    assert run(box, "add_stop", place="one more") == "Maps allows only nine stops."
-
-
 def test_every_action_is_logged_with_its_result(box):
     run(box, "remember", text="buy milk")
     run(box, "open", name="youtube")

@@ -18,16 +18,16 @@ dir = "kws/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
 hotkey = "ctrl+alt+a"
 
 [apps]  # the only things Adam may open. "process" or "window" lets it check the app appeared
-spotify = { open = "spotify:", process = "Spotify.exe" }
+spotify = { open = "spotify:", process = "Spotify.exe", url = "https://open.spotify.com" }
 notepad = { open = "notepad.exe", window = "Notepad" }
 calculator = { open = "calc.exe", window = "Calculator" }
 settings = { open = "ms-settings:", window = "Settings" }
 "file explorer" = { open = "explorer.exe" }
 "vs code" = { open = "vscode:", window = "Visual Studio Code" }
 chrome = { open = "chrome.exe", window = "Google Chrome" }
-youtube = { open = "https://www.youtube.com", window = "YouTube" }
-gmail = { open = "https://mail.google.com", window = "Gmail" }
-github = { open = "https://github.com", window = "GitHub" }
+youtube = { open = "https://www.youtube.com", window = "YouTube", url = "https://www.youtube.com" }
+gmail = { open = "https://mail.google.com", window = "Gmail", url = "https://mail.google.com" }
+github = { open = "https://github.com", window = "GitHub", url = "https://github.com" }
 
 [projects]  # folders Adam may open in VS Code
 adam = "D:/adam"

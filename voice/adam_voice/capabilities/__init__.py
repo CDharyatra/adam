@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import os
 import pkgutil
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -13,6 +14,23 @@ from datetime import datetime
 from .. import windows
 from ..store import Store
 from ..tools import Status, Toolbox
+
+
+@dataclass
+class Request:
+    """Who is asking: which device, where it is, in what words."""
+    device: str = "laptop"
+    location: tuple[float, float] | None = None
+    accuracy: float | None = None  # metres
+    words: str = ""
+    links: list = field(default_factory=list)  # for the phone to open
+
+    @property
+    def target(self) -> str:
+        """The device to act on: the one named, else the one being spoken to."""
+        if re.search(r"\b(laptop|computer|pc)\b", self.words, re.IGNORECASE):
+            return "laptop"
+        return "phone" if re.search(r"\bphone\b", self.words, re.IGNORECASE) else self.device
 
 
 @dataclass
@@ -29,6 +47,10 @@ class Context:
     processes: Callable[[], list] = windows.process_names
     code: str | None = None
     timeout: float = 6.0  # how long to look for a window
+    request: Request = field(default_factory=Request)
+    places: object = None  # PlaceIndex, once map data is downloaded
+    router: object = None
+    saved: object = None  # SavedPlaces
 
     def seen(self, there: Callable[[], bool]) -> Status:
         deadline = time.monotonic() + self.timeout

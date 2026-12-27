@@ -10,6 +10,10 @@ dependencies = [
   "psutil>=6",
   "sounddevice>=0.5",
   "pywebrtc-audio==0.2.0",
+  "osmium>=4.4",
+  "pyvalhalla>=3.9",
+  "cryptography>=45",
+  "segno>=1.6",
 ]
 
 [project.optional-dependencies]

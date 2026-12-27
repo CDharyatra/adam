@@ -20,6 +20,9 @@ from .echo import EchoCanceller, needs_echo_cancel
 from .keys import Hotkey
 from .listen import build_listener, show
 from .mic import MicError, Microphone
+from .places.index import PlaceIndex
+from .places.route import load_router
+from .places.saved import SavedPlaces
 from .responder import Responder
 from .setup import ROOT
 from .speaker import SilentPlayer, Speaker
@@ -29,6 +32,14 @@ from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
 
 RAW_FRAMES = 70  # about 2 s of unprocessed microphone, for a missed "stop"
+
+
+def place_services() -> dict:
+    """The map index, road times and saved places, as far as they exist."""
+    folder = ROOT / "data" / "places"
+    index = PlaceIndex(folder / "places.db")
+    return {"places": index if index.regions() else None, "router": load_router(folder),
+            "saved": SavedPlaces(ROOT / "data" / "saved.json")}
 
 
 def enter_pressed() -> bool:
@@ -100,7 +111,7 @@ def main(argv=None) -> int:
 
         store = Store(ROOT / "data" / "adam.db")
         toolbox = load(Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
-                               code=windows.vscode()), action_log)
+                               code=windows.vscode(), **place_services()), action_log)
         with SilentPlayer() if args.mute else Speaker() as player:
             responder = Responder(
                 lambda m: server.stream(m, max_tokens=300, tools=toolbox.specs()), tts.synthesize,
