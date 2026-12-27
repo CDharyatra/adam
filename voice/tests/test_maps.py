@@ -71,7 +71,7 @@ def test_home_is_asked_for_once_then_used(tmp_path, index):
 
 def test_an_action_said_into_the_phone_goes_to_the_named_device(tmp_path, index):
     run, context, opened = box(tmp_path, index, device="phone", words="open notepad")
-    assert "can't open Notepad on your phone" in run("open", name="notepad") and opened == []
+    assert "can't send that to your phone" in run("open", name="notepad") and opened == []
     context.request.words = "open notepad on my laptop"
     run("open", name="notepad")
     assert opened == ["notepad.exe"]

@@ -3,6 +3,9 @@ package app.adam.companion
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import okhttp3.OkHttpClient
@@ -22,13 +25,15 @@ data class Line(val mine: Boolean, val text: String)
 
 /**
  * Keeps the connection to the paired laptop while the app is on screen.
- * All state changes happen on the main thread; [changed] is called after each.
+ * All state changes happen on the main thread. What the screen shows is Compose state: a plain
+ * variable would leave the message list showing what it showed before.
  */
-class LinkClient(private val paired: Paired, private val changed: () -> Unit) {
-    var status: Status = Status.NotPaired; private set
-    var lines: List<Line> = emptyList(); private set
-    var awaitingAnswer = false; private set
-    var thinking = false; private set
+class LinkClient(private val paired: Paired,
+                 private val act: (Protocol.Incoming.Do, (Outcome) -> Unit) -> Unit) {
+    var status by mutableStateOf<Status>(Status.NotPaired); private set
+    var lines by mutableStateOf(emptyList<Line>()); private set
+    var awaitingAnswer by mutableStateOf(false); private set
+    var thinking by mutableStateOf(false); private set
 
     private val main = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
@@ -37,15 +42,25 @@ class LinkClient(private val paired: Paired, private val changed: () -> Unit) {
     private var next = 0
     private var active = false
     private val retry = Runnable { connect() }
+    private val leave = Runnable { disconnect() }
 
-    fun start() { active = true; connect() }
+    fun start() {
+        main.removeCallbacks(leave)
+        if (active && status is Status.Connected) return  // we only stepped away for a moment
+        active = true
+        connect()
+    }
 
-    fun stopAll() {
+    /** Stay connected briefly, so that the reply to "open YouTube" still arrives. */
+    fun stopSoon() { main.postDelayed(leave, 15_000) }
+
+    private fun disconnect() {
         active = false
         attempt++
         main.removeCallbacks(retry)
         socket?.close(1000, null)
         socket = null
+        update(if (paired.load() == null) Status.NotPaired else Status.Connecting)
     }
 
     fun pair(code: PairingCode) { pairing = code; connect() }
@@ -58,15 +73,13 @@ class LinkClient(private val paired: Paired, private val changed: () -> Unit) {
         awaitingAnswer = false
         thinking = true
         socket?.send(Protocol.say((next++).toString(), text.trim()))
-        changed()
     }
 
-    fun stop() { socket?.send(Protocol.stop()); thinking = false; awaitingAnswer = false; changed() }
+    fun stop() { socket?.send(Protocol.stop()); thinking = false; awaitingAnswer = false }
 
     private fun update(new: Status) {
         status = new
         if (new !is Status.Connected) thinking = false
-        changed()
     }
 
     private fun connect(found: Pair<String, Int>? = null) {
@@ -125,7 +138,6 @@ class LinkClient(private val paired: Paired, private val changed: () -> Unit) {
                 thinking = false
                 awaitingAnswer = message.awaiting
                 lines = lines + Line(false, message.text)
-                changed()
             }
             is Protocol.Incoming.Error -> {
                 thinking = false
@@ -135,12 +147,18 @@ class LinkClient(private val paired: Paired, private val changed: () -> Unit) {
                 }
                 if (message.code == "failed") {
                     lines = lines + Line(false, message.message)
-                    changed()
                 } else {
                     attempt++  // retrying would not help
                     socket?.close(1000, null)
                     update(Status.Unreachable(message.message))
                 }
+            }
+            is Protocol.Incoming.Do -> {
+                val answer = { outcome: Outcome ->
+                    ws.send(Protocol.result(message.id, outcome)); Unit
+                }
+                if (message.action == "open_app") act(message, answer)
+                else answer(Outcome("failed"))  // never anything outside the list
             }
             null -> Unit
         }

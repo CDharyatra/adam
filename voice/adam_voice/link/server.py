@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import platform
+import queue
 import secrets
 import socket
 import ssl
@@ -18,6 +19,7 @@ from . import PROTOCOL
 from .devices import Devices, signed
 
 SIGN_IN_S = 15  # an unpaired connection does not get to linger
+DO_S = 8  # how long the phone has to say what happened
 _LOCAL = [ipaddress.ip_network(n) for n in
           ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16")]
 
@@ -99,21 +101,38 @@ class LinkServer:
         raise Refuse("unpaired", "This phone is not paired with the laptop.")
 
     def _talk(self, ws, send, device: str, actions: set) -> None:
+        waiting: dict[str, queue.Queue] = {}  # things asked of the phone, not yet answered
+
+        def perform(action: dict) -> dict | None:
+            ask = secrets.token_hex(4)
+            waiting[ask] = answered = queue.Queue(1)
+            send("do", id=ask, **action)
+            try:
+                return answered.get(timeout=DO_S)
+            except queue.Empty:
+                return None
+            finally:
+                waiting.pop(ask, None)
+
         for raw in ws:
             message = json.loads(raw)
             if not self._devices.key_of(device):
                 raise Refuse("unpaired", "This phone was removed on the laptop.")
-            if message["type"] == "say":
-                threading.Thread(target=self._say, args=(send, device, message, actions),
+            if message["type"] == "result":
+                if answered := waiting.pop(message["id"], None):
+                    answered.put(message)
+            elif message["type"] == "say":
+                threading.Thread(target=self._say, args=(send, device, message, actions, perform),
                                  daemon=True).start()
             elif message["type"] == "stop":
                 self._brain.stop(device)
 
-    def _say(self, send, device: str, message: dict, actions: set) -> None:
+    def _say(self, send, device: str, message: dict, actions: set, perform) -> None:
         where = message.get("location")
         location = (where["lat"], where["lon"], where.get("accuracy_m")) if where else None
         try:
-            text, awaiting = self._brain.say(device, str(message["text"])[:1000], location, actions)
+            text, awaiting = self._brain.say(device, str(message["text"])[:1000], location, actions,
+                                             perform)
         except Exception as e:  # tell the phone instead of leaving it waiting
             print(f"\n  command failed: {e}")
             send("error", id=message.get("id"), code="failed", message="Sorry, that didn't work.")

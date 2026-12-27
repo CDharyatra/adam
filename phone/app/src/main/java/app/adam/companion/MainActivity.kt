@@ -31,7 +31,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,9 +42,9 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
-    private var revision by mutableIntStateOf(0)
     private var notice by mutableStateOf("")
     private lateinit var link: LinkClient
+    private lateinit var opener: Opener
     private var afterNetwork: (() -> Unit)? = null
 
     private val scanner = registerForActivityResult(ScanContract()) { result ->
@@ -75,7 +74,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        link = LinkClient(Paired(applicationContext)) { revision++ }
+        opener = Opener(this)
+        link = LinkClient(Paired(applicationContext)) { order, report ->
+            opener.open(order.name, order.url, report)
+        }
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { Screen() }
@@ -89,7 +91,9 @@ class MainActivity : ComponentActivity() {
         else link.start()
     }
 
-    override fun onStop() { link.stopAll(); super.onStop() }
+    override fun onPause() { opener.leftTheScreen(); super.onPause() }
+
+    override fun onStop() { link.stopSoon(); super.onStop() }
 
     private fun scan() = withLocalNetwork {
         scanner.launch(ScanOptions()
@@ -101,7 +105,6 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        revision  // read so that the screen redraws when the connection changes
         val status = link.status
         val connected = status is Status.Connected
         var text by remember { mutableStateOf("") }

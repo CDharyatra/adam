@@ -55,6 +55,7 @@ class Action:
     question: str | None = None  # ask this, and wait for a yes, before doing it
     needs_tap: str = ""
     behind: str = BEHIND
+    report: Callable[[], str] | None = None  # says it, when the outcome has its own words
     device: str = "laptop"  # where it happens
 
 
@@ -135,6 +136,8 @@ class Toolbox:
                 self._log.add(action.device, tool.name, action.target, action.content, status.value)
             except OSError as e:
                 print(f"\n  could not write the action log: {e}")
+        if action.report and status is not Status.UNCONFIRMED:
+            return action.report()
         if status is Status.FAILED:
             return Said(FAILED, ok=False)
         return Said({Status.DONE: action.done, Status.NEEDS_TAP: action.needs_tap,

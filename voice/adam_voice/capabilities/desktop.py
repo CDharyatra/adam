@@ -41,27 +41,56 @@ def _names(app: str, said: str) -> bool:
 def capabilities(context) -> list[Capability]:
     apps = context.apps
 
-    def open_app(name: str) -> str | Action:
-        key = name.strip().lower()
-        if key not in apps:
-            return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
-        app = apps[key]
-        request = context.request
-        request.memory["subject"] = (key, request.target)
+    def open_on_phone(key: str) -> str | Action:
+        """The phone looks through its installed apps; we say what it reports."""
+        request, answer = context.request, {}
         if request.cannot("open_app"):
             return Said("The app can't open things on your phone yet. "
                         "Say on my laptop to open it there.", ok=False)
+        if request.device != "phone" or request.perform is None:
+            return Said("I can't send that to your phone from here.", ok=False)
+
+        def ask() -> None:
+            order = {"action": "open_app", "name": key, "url": apps.get(key, {}).get("url")}
+            answer.update(request.perform(order) or {})
+
+        def outcome() -> Status:
+            status = answer.get("status")
+            if status in ("opened", "website"):
+                request.memory.setdefault("opened", set()).add((key, "phone"))
+                return Status.DONE
+            return Status.FAILED if status else Status.UNCONFIRMED
+
+        def report() -> Said:
+            status, name = answer["status"], answer.get("label") or _spoken(key)
+            if status == "opened":
+                return Said(f"I opened {name} on your phone.")
+            if status == "website":
+                return Said(f"{name} isn't installed on your phone, so I opened its website.")
+            if status == "ambiguous":
+                return Said(f"Which one: {' or '.join(answer.get('options', []))}?", ok=False)
+            if status == "missing":
+                return Said(f"{name} isn't installed on your phone.", ok=False)
+            if status == "background":
+                return Said("Keep Adam on your screen while you ask, or Android won't let it "
+                            "open other apps.", ok=False)
+            return Said(f"I couldn't open {name} on your phone.", ok=False)
+
+        return Action(key, ask, "", f"I asked your phone to open {_spoken(key)}, "
+                      "but it didn't say whether it did.", verify=outcome, report=report,
+                      device="phone")
+
+    def open_app(name: str) -> str | Action:
+        key = name.strip().lower()
+        request = context.request
         if request.target == "phone":
-            if request.device != "phone":
-                return Said("I can't send that to your phone from here.", ok=False)
-            if not app.get("url"):
-                return Said(f"A web page can't open {_spoken(key)} on your phone. "
-                            "Say on my laptop to open it there.", ok=False)
-            ready = f"Tap to open {_spoken(key)}."
-            return Action(key, lambda: request.links.append(
-                {"label": f"Open {_spoken(key)}", "url": app["url"]}), ready, ready,
-                verify=lambda: Status.NEEDS_TAP, needs_tap=ready, device="phone")
-        request.memory.setdefault("opened", set()).add((key, request.target))
+            request.memory["subject"] = (key, "phone")
+            return open_on_phone(key)
+        if key not in apps:
+            return Said(f"I can't open {name}. I can open {', '.join(apps)}.", ok=False)
+        app = apps[key]
+        request.memory["subject"] = (key, "laptop")
+        request.memory.setdefault("opened", set()).add((key, "laptop"))
         opened = f"I asked Windows to open {_spoken(key)}"
         target = {k: app[k] for k in ("site", "process", "title") if k in app}
         if not target:
@@ -85,6 +114,10 @@ def capabilities(context) -> list[Capability]:
     def named(arguments: dict, said: str) -> str | None:
         """The model must not swap in another app for one it cannot open."""
         key = arguments["name"].strip().lower()
+        if context.request.target == "phone" and context.request.device == "phone":
+            if _names(key, said) or re.search(r"\b(it|that|again)\b", said, re.IGNORECASE):
+                return None
+            return "Which app should I open?"
         heard = said.lower().replace(" ", "")
         names = (key, *_ALIASES.get(key, ()))
         if (any(n.replace(" ", "") in heard for n in names)
@@ -159,8 +192,10 @@ def capabilities(context) -> list[Capability]:
         return Action(label, tap, f"I pressed {label}.", f"I pressed {label}.")
 
     return [
-        Capability("open", "Open an application or website on the laptop.", open_app,
-                   {"name": {"type": "string", "description": f"one of: {', '.join(apps)}"}},
+        Capability("open", "Open an application or website, on the device the user is speaking "
+                   "to unless they name the other.", open_app,
+                   {"name": {"type": "string", "description":
+                             f"on the laptop one of: {', '.join(apps)}; on the phone any app"}},
                    ("name",), check=named),
         Capability("check_open", "Look whether an app or website is open right now. Use it for "
                    "every question about that: earlier answers are out of date.", check_open,

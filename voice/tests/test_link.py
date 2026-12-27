@@ -22,7 +22,7 @@ class FakeBrain:
         self.asked, self.stopped, self.release = [], [], threading.Event()
         self.release.set()
 
-    def say(self, device, text, location, actions):
+    def say(self, device, text, location, actions, perform=None):
         self.asked.append((device, text, location, actions))
         self.release.wait(5)
         return f"You said {text}", False
@@ -157,3 +157,22 @@ def test_the_home_network_address_is_found_whatever_the_adapter_is_called(monkey
                 adapter: [Address("192.168.1.5")]}
     monkeypatch.setattr(psutil, "net_if_addrs", lambda: adapters)
     assert wifi_address() == "192.168.1.5"
+
+
+def test_the_laptop_can_ask_the_phone_to_do_something_and_hears_back(link):
+    server, devices, brain = link
+    asked = []
+
+    def say(device, text, location, actions, perform):
+        asked.append(perform({"action": "open_app", "name": "youtube", "url": None}))
+        return "done", False
+
+    brain.say = say
+    phone = Phone(server)
+    phone.pair(devices.new_code())
+    phone.send("say", id="1", text="open youtube")
+    order = phone.read()
+    assert (order["type"], order["action"], order["name"]) == ("do", "open_app", "youtube")
+    phone.send("result", id=order["id"], status="opened", label="YouTube")
+    assert phone.read()["text"] == "done"
+    assert asked[0]["status"] == "opened"

@@ -32,9 +32,9 @@ class LinkTest {
         assertNull(Protocol.parse("not json"))
     }
 
-    @Test fun promisesNoActionsItCannotDo() {
+    @Test fun promisesOnlyTheActionsItCanDo() {
         val hello = JSONObject(Protocol.hello("0.1", 37))
-        assertEquals(0, hello.getJSONArray("actions").length())
+        assertEquals("[\"open_app\"]", hello.getJSONArray("actions").toString())
         assertNotNull(hello.getJSONArray("protocol"))
     }
 

@@ -30,7 +30,8 @@ class Brain:
         self._talks: dict[str, Responder] = {}
         self._memory: dict[str, dict] = {}
 
-    def say(self, device: str, text: str, location, actions: set) -> tuple[str, bool]:
+    def say(self, device: str, text: str, location, actions: set,
+            perform=None) -> tuple[str, bool]:
         """(what to show, whether a yes or no is awaited)."""
         with self._lock:
             talk = self._talks.get(device)
@@ -41,7 +42,7 @@ class Brain:
             point = (location[0], location[1]) if location else None
             self._context.request = Request(
                 "phone", point, location[2] if location else None, words=text, actions=actions,
-                memory=self._memory.setdefault(device, {}))
+                memory=self._memory.setdefault(device, {}), perform=perform)
             talk.respond(text)
             talk.wait()
             return " ".join(talk._player.started), talk.awaiting

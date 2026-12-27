@@ -27,6 +27,7 @@ class Request:
     links: list = field(default_factory=list)  # for the phone to open
     actions: set | None = None  # what the phone app can do; None: no limit stated
     memory: dict = field(default_factory=dict)  # this speaker's: what was last talked about
+    perform: Callable[[dict], dict | None] | None = None  # have the phone do it
 
     @property
     def named(self) -> str | None:
