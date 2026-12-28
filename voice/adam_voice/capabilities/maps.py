@@ -27,7 +27,9 @@ def capabilities(context) -> list[Capability]:
         if point is None or (request.accuracy or 0) > 2000:
             home = context.saved.get("home") if context.saved else None
             if home is None:
-                raise Refused("I don't know where you are. Turn on location, "
+                raise Refused("I can't get your phone's location yet. Tell me to save your home."
+                              if request.device == "phone" else
+                              "I don't know where you are. Turn on location, "
                               "or tell me to save your home.")
             point, note = home["point"], " I used your saved home as the start."
         if not context.places.covers(point):
@@ -95,23 +97,45 @@ def capabilities(context) -> list[Capability]:
 
         def show() -> None:
             routes[device] = {"destination": destination, "stops": stops}
-            if request.target == "phone" and device == "phone":
-                request.links.append({"label": "Open in Maps", "url": url})
-            else:
-                context.start(url + f"&origin={where(start)}")
+            context.start(url + f"&origin={where(start)}")
 
         if request.target == "phone" and device == "phone":
-            return Action(destination["name"], show, said, said, content=content,
-                          verify=lambda: Status.NEEDS_TAP, needs_tap=f"{said} Tap Open in Maps.",
-                          device="phone")
+            return on_phone(destination, stops, url, said, content)
         return Action(destination["name"], show, said, said, content=content,
                       verify=lambda: context.show({"active": "Google Maps"}),
                       behind=f"{said} {BEHIND}")
 
+    def on_phone(destination: dict, stops: list, url: str, said: str, content: str) -> Action:
+        """The phone opens the route itself; its own location is the start."""
+        request, answer = context.request, {}
+        if request.perform is None:
+            raise Refused("I can't reach your phone from here.")
+
+        def send() -> None:
+            routes[request.device] = {"destination": destination, "stops": stops}
+            order = {"action": "open_link", "name": "maps", "url": url}
+            answer.update(request.perform(order) or {})
+
+        def report() -> Said:
+            status = answer.get("status")
+            if status == "opened":
+                return Said(f"{said} It's open in Maps.")
+            if status == "launched":
+                return Said(f"{said} I sent it to Maps, though I can't see your screen to check.")
+            if status == "background":
+                return Said("Android won't let me open Maps from the background. Open Adam and "
+                            "allow it to appear on top.", ok=False)
+            return Said("I couldn't open Maps on your phone.", ok=False)
+
+        return Action(destination["name"], send, said,
+                      "I sent the route to your phone, but it didn't say whether it opened.",
+                      content=content, device="phone", report=report,
+                      verify=lambda: Status.DONE if answer else Status.UNCONFIRMED)
+
     def guarded(work):
         def run(*args, **kwargs):
             try:
-                if context.request.cannot("maps_route"):
+                if context.request.cannot("open_link"):
                     raise Refused("The app can't open maps on your phone yet.")
                 return work(*args, **kwargs)
             except Refused as e:
@@ -207,5 +231,7 @@ def capabilities(context) -> list[Capability]:
         Capability("save_place", "Remember home or office. Leave place empty for where the user "
                    "is now.", guarded(save_place), {"name": {**text, "enum": ["home", "office"]},
                                                     "place": text}, ("name",),
-                   devices=("laptop", "phone")),
+                   devices=("laptop", "phone"),
+                   verbs=r"\b(save|set|remember|mark)\b|\b(this is|is my)\b",
+                   ask=lambda a: f"save that as your {a['name']}"),
     ]

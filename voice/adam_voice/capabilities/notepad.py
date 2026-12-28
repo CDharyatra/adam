@@ -44,4 +44,5 @@ def capabilities(context) -> list[Capability]:
     return [Capability(
         "type_in_notepad", "Type or write down the user's own words in Notepad.", type_in_notepad,
         {"text": {"type": "string"}}, ("text",), intercept=asked, devices=("laptop", "phone"),
-        verbs=r"\b(type|write|note|jot)\b")]
+        verbs=r"\b(type|write|note|jot)\b",
+        ask=lambda a: f'type "{a["text"][:60]}" into Notepad')]

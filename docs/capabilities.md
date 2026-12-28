@@ -59,12 +59,12 @@ publishing blocker.
 
 | Feature | Mark | Laptop | Phone | Last result |
 |---|---|---|---|---|
-| Directions with stops (3 at most) | OK | built | **broken** | The phone is told to "Tap Open in Maps" but the link is never sent to it |
-| Search nearby, nearest | OK | built | **broken** | Same cause |
+| Directions with stops (3 at most) | OK | built | built | Was refused outright on the phone; fixed 2026-12-28, not yet tried. Starts from saved home: the phone's location is not sent |
+| Search nearby, nearest | OK | built | built | Same |
 | Show a place, start navigation | OK | none | none | |
 | Travel modes, avoid tolls, highways, ferries | OK | none (driving only) | none | |
 | Street View | OK | n/a | none | |
-| Transit, satellite, traffic; change mid-trip | TEST | stops can be added or changed | **broken** | Same cause |
+| Transit, satellite, traffic; change mid-trip | TEST | stops can be added or changed | built | Same |
 | Save a place, share location, offline maps, reviews | HAND | home and office are saved by Adam | none | |
 
 ## Outlook (Microsoft Graph)
@@ -82,7 +82,7 @@ publishing blocker.
 | Open an app | OK | works | Spoken 2026-12-27 |
 | Call a contact, after a yes | OK | built | Not yet tried on the phone |
 | Media volume, mute | OK | works (unmute fix not rerun) | Typed |
-| Alarm, timer, show alarms | OK | **broken** | A timer asked for on the phone is kept on the laptop, and the phone server never announces it |
+| Alarm, timer, show alarms | OK | built | Set in the phone's clock (2026-12-28); needs the new app installed. Until then kept on the laptop, which now announces it |
 | Calendar event, contact, SMS or email draft | OK | none | |
 | Camera, settings pages | OK | none (apps only) | |
 | Torch | OK | none | |

@@ -34,6 +34,11 @@ CONFIRM_S = 20  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
+# words that say something was done: without a tool call, nothing was
+CLAIM = re.compile(
+    r"\bI(?:'ve| have)(?: now| just)? (?:noted|saved|set|added|sent|scheduled|created|deleted|"
+    r"reminded|recorded)\b|\bI(?:'ll| will) (?:remember|remind|note|save|send)\b", re.IGNORECASE)
+NOTHING_DONE = "I haven't saved or changed anything. Ask me to if you want me to."
 _QUESTION = re.compile(r"^\W*(?:(?:hey|ok|okay|so|and) (?:adam\W+)?)?(?:who|what|why|how|where|when|"
                        r"which|tell me|explain|can you (?:explain|tell me))\b", re.IGNORECASE)
 # "... and then <do something>": each such part needs a call of its own
@@ -168,6 +173,8 @@ class Responder:
 
         def out(found) -> None:
             for chunk in found:
+                if not calls and CLAIM.search(chunk.replace("\u2019", "'")):
+                    chunk = NOTHING_DONE
                 text.append(chunk)
                 if chunks:
                     chunks.put(chunk)

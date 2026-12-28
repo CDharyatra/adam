@@ -16,7 +16,7 @@ from .actionlog import ActionLog, ConversationLog
 from .capabilities import Context, load
 from .config import MissingModel, load_config
 from .conversation import converse
-from .handover import Floor, SharedHistory
+from .handover import Floor, Heartbeat, SharedHistory
 from .echo import EchoCanceller, needs_echo_cancel
 from .keys import Hotkey
 from .listen import build_listener, show
@@ -163,6 +163,11 @@ def main(argv=None) -> int:
                         spotter = KeywordSpotter(config.require(config["kws"]["dir"])[0],
                                               ROOT / "keywords_stop.txt")
                 floor = Floor(ROOT / "data" / "floor.json")
+                beat = Heartbeat(ROOT / "data" / "laptop_voice.json")
+
+                def due() -> list[str]:
+                    beat.beat()
+                    return store.due(datetime.now())
                 if wake:
                     print(f"Asleep. Say \"Hey Adam\" or press {wake_cfg['hotkey']}.")
                 converse(frames, listener, responder, player, show,
@@ -171,7 +176,7 @@ def main(argv=None) -> int:
                          spotter=spotter,
                          recheck=lambda: listener.transcribe(np.concatenate(recent)),
                          key_pressed=key_pressed, wake=wake, on_wake=on_wake,
-                         alerts=lambda: store.due(datetime.now()),
+                         alerts=due,
                          muted=lambda: floor.held_by_other("laptop"),
                          on_sleep=lambda: print("  (asleep)"),
                          note=(lambda text: print(f"  [mic] {text}")) if args.debug else None)

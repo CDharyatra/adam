@@ -122,7 +122,10 @@ class MainActivity : ComponentActivity() {
         link = LinkClient(Paired(applicationContext)) { order, report ->
             if (order.action == "media") playback.run(order.command, report)
             else if (order.action == "find_contact" || order.action == "call") contacts(order, report)
-            else {
+            else if (order.action == "clock") {
+                if (!opener.canOpen()) { needOverlay = true; report(Outcome("background")) }
+                else report(Clock.run(this, order))
+            } else {
                 if (!opener.canOpen()) needOverlay = true
                 if (order.action == "open_link") opener.link(order.name, order.url, report)
                 else opener.open(order.name, order.url, report)

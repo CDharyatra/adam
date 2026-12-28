@@ -14,7 +14,7 @@ object Protocol {
         .put("app", appVersion)
         .put("protocol", JSONArray().put(LOWEST).put(HIGHEST))
         .put("android", androidSdk)
-        .put("actions", JSONArray().put("open_app").put("open_link").put("media").put("call"))  // only what is listed may be asked for
+        .put("actions", JSONArray().put("open_app").put("open_link").put("media").put("call").put("clock"))  // only what is listed may be asked for
         .toString()
 
     fun pair(code: String, name: String, publicKey: String, signature: String): String =
@@ -47,7 +47,7 @@ object Protocol {
         data class Error(val code: String, val message: String) : Incoming
         data class Do(val id: String, val action: String, val name: String = "",
                       val url: String? = null, val command: String = "",
-                      val seconds: Int = 0) : Incoming
+                      val seconds: Int = 0, val hour: Int = 0, val minute: Int = 0) : Incoming
         data class State(val state: String, val reason: String = "") : Incoming
         data class Heard(val text: String, val final: Boolean) : Incoming
         data class Speak(val id: Int, val text: String) : Incoming
@@ -67,7 +67,8 @@ object Protocol {
             "do" -> Incoming.Do(
                 json.getString("id"), json.getString("action"), json.optString("name"),
                 if (json.isNull("url")) null else json.getString("url"),
-                json.optString("command"), json.optInt("seconds"))
+                json.optString("command"), json.optInt("seconds"),
+                json.optInt("hour"), json.optInt("minute"))
             "voice" -> Incoming.State(json.getString("state"), json.optString("reason"))
             "heard" -> Incoming.Heard(json.getString("text"), json.optBoolean("final"))
             "speak" -> Incoming.Speak(json.getInt("id"), json.getString("text"))

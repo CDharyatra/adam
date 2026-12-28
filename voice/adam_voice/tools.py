@@ -74,6 +74,10 @@ class Capability:
     intercept: Callable[[str], list[dict]] | None = None
     hidden: bool = False  # only reached through intercept; the model is not offered it
     verbs: str = ""  # words that must be said before a question can mean this
+    # arguments -> "set a timer for ...": it changes something, so unless the words clearly
+    # ask for that (see requested), this is put to the user as a question first
+    ask: Callable[[dict], str] | None = None
+    alone: str = ""  # a whole sentence that is clear enough without any of the verbs
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
@@ -92,6 +96,22 @@ class Capability:
             if negative or value not in schema.get("enum", [value]):
                 return False
         return True
+
+
+_EXPLICIT = re.compile(r"\b(?:can|could|would|will) you\b|\bplease\b|\b(?:remind|wake) me\b|"
+                       r"\bi(?:'d| would)? (?:want|need|like)\b|\bremember (?:that|this)\b",
+                       re.IGNORECASE)
+_STATEMENT = re.compile(r"^\W*(?:(?:hey|ok|okay|so|and|but) )?(?:adam\W+)?"
+                        r"(?:i|i'll|i'm|i've|i'd|he|she|they|we|you|it|my)\b", re.IGNORECASE)
+_NEGATED = re.compile(r"\b(?:don't|do not|never)\b(?! (?:let me )?forget)", re.IGNORECASE)
+
+
+def requested(said: str, verbs: str) -> bool:
+    """Do these words clearly ask for it? "I'll be 10 minutes late" asks for nothing."""
+    said = said.replace("\u2019", "'")
+    if not re.search(verbs, said, re.IGNORECASE) or _NEGATED.search(said):
+        return False
+    return bool(_EXPLICIT.search(said)) or not _STATEMENT.match(said)
 
 
 class Toolbox:
@@ -119,6 +139,10 @@ class Toolbox:
             return Said(REFUSED, ok=False)
         if said is not None and tool.check and (instead := tool.check(call.arguments, said)):
             return Said(instead, ok=False)
+        if (said is not None and tool.ask and not requested(said, tool.verbs)
+                and not (tool.alone and re.fullmatch(tool.alone, said.strip(), re.IGNORECASE))):
+            return Confirm(f"Do you want me to {tool.ask(call.arguments)}?",
+                           lambda: self.run(call))
         try:
             result = tool.run(**call.arguments)
             if isinstance(result, str):

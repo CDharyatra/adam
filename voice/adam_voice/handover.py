@@ -45,6 +45,30 @@ class SharedHistory:
         _write(self._path, {"at": self._now(), "history": history})
 
 
+class Heartbeat:
+    """Laptop voice mode says it is running, so the phone server leaves its timers to it."""
+
+    def __init__(self, path: Path, now: Callable[[], float] = time.time):
+        self._path, self._now, self._last = Path(path), now, 0.0
+
+    def beat(self) -> None:
+        if self._now() - self._last >= 1:
+            self._last = self._now()
+            _write(self._path, {"at": self._last})
+
+    def alive(self) -> bool:
+        saved = _read(self._path)
+        return bool(saved and self._now() - saved["at"] < 30)
+
+
+def ring(store, laptop: Heartbeat, floor: "Floor", say: Callable[[str], None], now) -> None:
+    """Announce due laptop timers when nothing else will, never while the phone is talking."""
+    if laptop.alive() or floor.held_by_other("laptop"):
+        return
+    for message in store.due(now):
+        say(message)
+
+
 class Floor:
     """Which device is being talked to. The others do not listen meanwhile."""
 

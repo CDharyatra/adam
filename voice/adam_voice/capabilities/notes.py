@@ -40,7 +40,8 @@ def capabilities(context) -> list[Capability]:
     text = {"type": "string"}
     return [
         Capability("remember", "Save a note the user wants kept.", remember, {"text": text},
-                   ("text",)),
+                   ("text",), verbs=r"\b(remember|note|save|keep|forget|memori[sz]e)\b",
+                   ask=lambda a: f'save the note "{a["text"].strip().rstrip(".")}"'),
         Capability("recall_notes", "Read back the saved notes.", recall_notes),
         Capability("forget_note", "Delete a saved note.", forget_note, {"about": text}, ("about",)),
     ]

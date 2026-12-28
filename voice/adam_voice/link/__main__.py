@@ -14,6 +14,7 @@ import socket
 import tempfile
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import segno
@@ -38,11 +39,27 @@ def answer_searches(host: str, reply: bytes) -> None:
                 s.sendto(reply, sender)
 
 
+def aloud(tts, words: str) -> None:
+    """Say something on the laptop's own speakers."""
+    from ..speaker import Speaker
+
+    print(f"  {words}")
+    if tts:
+        try:
+            samples, _ = tts.synthesize(words)
+            with Speaker() as player:
+                player.play(samples, words)
+                while not player.idle:
+                    time.sleep(0.05)
+        except Exception as e:  # it was printed; a missing speaker must not stop the server
+            print(f"  could not say it: {e}")
+
+
 def serve(host: str | None = None) -> int:
     from .. import windows
     from ..actionlog import ActionLog, ConversationLog
     from ..capabilities import Context, load
-    from ..handover import Floor, SharedHistory
+    from ..handover import Floor, Heartbeat, SharedHistory, ring
     from ..listen import build_listener
     from ..stages.tts import KokoroTts
     from .voice import VoiceSession
@@ -79,14 +96,15 @@ def serve(host: str | None = None) -> int:
                   shared=SharedHistory(DATA / "history.json"),
                   words=lambda m: model_server.stream(m, max_tokens=300))
     cert, key, fingerprint = certificate(DATA)
-    voice = None
+    voice = tts = None
+    floor = Floor(DATA / "floor.json")
     try:
         speech = config["tts"]
         tts = KokoroTts(*config.require(speech["model"], speech["voices"]), speech["voice"])
         listener = build_listener(config)
         tts.synthesize("Ready.")  # the first use is slow
         "".join(model_server.stream([{"role": "user", "content": "Hi"}], max_tokens=1))
-        floor, times = Floor(DATA / "floor.json"), ConversationLog(DATA / "voice_timings.jsonl")
+        times = ConversationLog(DATA / "voice_timings.jsonl")
 
         def voice(talk, send, send_audio):
             return VoiceSession(talk, listener, tts.synthesize, send, send_audio, floor, times.add)
@@ -98,8 +116,10 @@ def serve(host: str | None = None) -> int:
     threading.Thread(target=answer_searches, args=(host, found), daemon=True).start()
     print(f"Adam is ready for your paired phones at {host}:{link.port}. Ctrl+C to stop.")
     try:
+        laptop = Heartbeat(DATA / "laptop_voice.json")
         while True:
             time.sleep(1)
+            ring(context.store, laptop, floor, lambda words: aloud(tts, words), datetime.now())
     except KeyboardInterrupt:
         print()
     finally:
