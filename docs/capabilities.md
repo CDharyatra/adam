@@ -1,108 +1,209 @@
 # What Adam can do, app by app
 
-The target list is the owner's (research already done; Spotify's developer policy bans voice
-assistants from using its platform). Look something up again only if a method fails.
+The target list is the owner's (Part B of the context brief; the research is done, so look
+something up again only if a method fails). If a real test contradicts it, trust the test and say so.
 
 **Mark**: OK documented or standard method · TEST prove it on real devices · HAND Adam opens the
 place, you finish · NO not built.
 
 **Status**: **works** (checked on the real device) · **built** (not yet checked there) ·
-**broken** · **none** (not built) · **hand** (hands over) · **n/a**.
+**none** (not built) · **n/a**.
 
 Last updated 2026-12-28. "Typed" means the command was typed, not spoken.
 
 ## Spotify
 
-No Web API or SDK is used or planned. Publishing blocker: clear voice control with Spotify in
-writing. Spotify's screens are not automated.
+Spotify's developer policy bans voice assistants and AI agents from controlling it through its
+platform, and bans putting its content into AI models. So: no Web API or SDK, no sign-in or keys,
+no automating its screens. Publishing blocker until Spotify clears it in writing.
 
-| Feature | Mark | Laptop | Phone | Last result |
+| Feature | Mark | Laptop | Phone | Note |
 |---|---|---|---|---|
-| Play, pause, next, previous | OK | works | works | Phone, typed, Spotify, 5/5 each. Laptop, typed, a browser player, 5/5 each; not Spotify itself |
-| Seek | OK | works | none | Laptop 5/5 in a browser player |
-| Stop, shuffle, repeat | TEST | none | none | |
-| What's playing | TEST | works | none | Phone says it can't see what is playing |
-| Play a song, artist or album | TEST | n/a | none | |
+| Play and pause | OK | built | works | Phone, typed, 5/5. Laptop checked with a browser player, not Spotify |
+| Next and previous | OK | built | works | Same |
+| Seek | OK | built | none | Phone needs notification access |
+| Stop | TEST | none | none | |
+| Shuffle | TEST | none | none | |
+| Repeat | TEST | none | none | |
+| What's playing | TEST | built | none | Phone needs notification access |
+| Play a song, artist or album | TEST | n/a | none | Android play-from-search |
 | Search for a song, you press play | TEST | none | n/a | |
-| Playlist, queue, like, follow | HAND | none | none | |
+| Create a playlist | HAND | none | none | |
+| Add to a playlist | HAND | none | none | |
+| Queue | HAND | none | none | |
+| Like | HAND | none | none | |
+| Follow | HAND | none | none | |
+| Spotify Web API or SDK | NO | n/a | n/a | Never built |
 
 ## YouTube
 
-| Feature | Mark | Laptop | Phone | Last result |
-|---|---|---|---|---|
-| Play, pause, seek, volume, mute | OK | works (media controls, system volume) | works except seek | Laptop mute checked; laptop volume up/down only unit-tested |
-| Player shortcuts (speed, captions, full screen and so on) | OK | none | hand | |
-| Skip to a time | TEST | none | none | |
-| Next, previous, speed, title and channel | TEST | next/previous works | next/previous built, unconfirmable | |
-| Search | OK | works | built | Laptop, typed 2026-12-27. Phone not rerun since the fix |
-| Play a video, latest from a channel, "the second one" | OK | none | none | Needs a YouTube API key |
-| Channel, Shorts, subscriptions, history, Watch Later by link | TEST | none | none | |
-| Like, dislike, subscribe, playlists, comment | OK | none | none | Needs Google sign-in |
-| Read or change the real Watch Later or history | NO | n/a | n/a | Offer an "Adam Watch Later" playlist |
+Laptop player: Windows media controls first, then YouTube's shortcuts, sent only after
+confirming the YouTube tab is focused. API limits (about 100 searches and 10,000 units a day,
+about 50 units a change) are shared by all users: use the API only when an exact video is needed,
+cache where the terms allow, handle running out politely. Publishing blocker.
 
-API limits (about 100 searches and 10,000 units a day) are shared by all users of the app: a
-publishing blocker.
+| Feature | Mark | Laptop | Phone | Note |
+|---|---|---|---|---|
+| Play and pause (K) | OK | built | built | Laptop through media controls, checked with a browser player |
+| Back and forward 10 s (J, L) | OK | built | none | Phone seek needs notification access |
+| 5 s steps (arrows) | OK | none | n/a | |
+| Restart (0) | OK | none | none | |
+| Jump to 10-90% (1-9) | OK | none | n/a | |
+| Mute (M, or device volume) | OK | built | built | |
+| Volume, louder and quieter | OK | built | works | Laptop is system volume, unit-tested only |
+| Speed faster and slower | OK | none | n/a | |
+| Captions (C) | OK | none | n/a | |
+| Full screen (F) | OK | none | n/a | |
+| Next video (Shift+N) | OK | built | n/a | |
+| Previous in playlist (Shift+P) | OK | built | n/a | |
+| Search box (/) | OK | none | n/a | |
+| Skip to a given time | TEST | none | none | Media seek, or a link with a timestamp |
+| Next and previous on the phone | TEST | n/a | built | Cannot be confirmed without notification access |
+| Speed on the phone | TEST | n/a | none | |
+| Title and channel of what's playing | TEST | built | none | Phone needs notification access |
+| Quality, captions, full screen on the phone | HAND | n/a | none | |
+| Search by results link | OK | works | built | Laptop, typed 2026-12-27 |
+| Play a named video | OK | none | none | Needs API key |
+| Latest video from a channel | OK | none | none | Needs API key |
+| "Play the second one", saying its title | OK | none | none | Fetch the list by API first |
+| Open a channel | TEST | none | none | |
+| Open Shorts, subscriptions, history, Watch Later | TEST | none | none | By link |
+| Like | OK | none | none | Needs Google sign-in |
+| Dislike | OK | none | none | |
+| Remove rating | OK | none | none | |
+| Subscribe and unsubscribe | OK | none | none | |
+| Create, rename, delete playlists | OK | none | none | Delete asks first |
+| Add and remove videos in a playlist | OK | none | none | |
+| List my playlists | OK | none | none | |
+| Comment, read back and confirmed | OK | none | none | |
+| "Watch later" into an "Adam Watch Later" playlist | OK | none | none | |
+| Read or change the real Watch Later or history | NO | n/a | n/a | The API blocks it |
 
 ## WhatsApp
 
-| Feature | Mark | Laptop | Phone | Last result |
+| Feature | Mark | Laptop | Phone | Note |
 |---|---|---|---|---|
-| Open WhatsApp | OK | works (web) | works | Phone, spoken 2026-12-27 |
-| Open a chat, prefill a message | OK | none | none | Adam says it can't |
-| Share a photo, file, link, location | TEST | n/a | none | |
-| Calls, status, groups, profile, block, delete | HAND | none | none | |
-| Archive, mute, pin, unread, new chat, search | TEST | none (ask first) | n/a | |
-| Send automatically, bulk, unofficial libraries | NO | n/a | n/a | |
-| Read new messages | OK with notification access | none | none | Ask first |
+| Open a chat by contact | OK | none | none | Official chat links |
+| Prefill a message, you tap send | OK | none | none | Being built now |
+| Share a photo, file, link or location | TEST | n/a | none | You choose the chat and send |
+| Voice or video call | HAND | none | none | |
+| Status | HAND | none | none | |
+| Groups | HAND | none | none | |
+| Profile photo | HAND | none | none | |
+| Disappearing messages | HAND | none | none | |
+| Block | HAND | none | none | |
+| Delete | HAND | none | none | |
+| Archive, mute, pin, mark unread | TEST | none | n/a | Ask before building; read shortcuts in the installed app |
+| New chat and search | TEST | none | n/a | Same |
+| Read out new messages | TEST | none | none | Needs notification access; ask first |
+| Send automatically or in bulk | NO | n/a | n/a | |
+| Unofficial libraries | NO | n/a | n/a | |
 
 ## Google Maps
 
-| Feature | Mark | Laptop | Phone | Last result |
+Always resolve real places first with Adam's place search. Phone location is not sent to the
+laptop yet, so routes from the phone start from saved home.
+
+| Feature | Mark | Laptop | Phone | Note |
 |---|---|---|---|---|
-| Directions with stops (3 at most) | OK | built | built | Was refused outright on the phone; fixed 2026-12-28, not yet tried. Starts from saved home: the phone's location is not sent |
-| Search nearby, nearest | OK | built | built | Same |
-| Show a place, start navigation | OK | none | none | |
-| Travel modes, avoid tolls, highways, ferries | OK | none (driving only) | none | |
+| Show a place | OK | none | none | |
+| Search nearby | OK | built | built | |
+| Directions | OK | built | built | Phone was refused outright until 2026-12-28 |
+| Start navigation | OK | n/a | none | |
+| Drive, walk, cycle, two-wheeler | OK | none | none | Driving only today |
+| Avoid tolls, highways, ferries | OK | none | none | |
+| Add stops, 3 at most on the phone | OK | built | built | Maps links, not the navigation intent |
 | Street View | OK | n/a | none | |
-| Transit, satellite, traffic; change mid-trip | TEST | stops can be added or changed | built | Same |
-| Save a place, share location, offline maps, reviews | HAND | home and office are saved by Adam | none | |
+| Transit directions | TEST | none | none | |
+| Satellite and traffic views | TEST | none | none | |
+| Add a stop or avoid tolls mid-trip | TEST | built | built | Stops only; reopens the route |
+| Save a place | HAND | none | none | Adam saves home and office itself |
+| Share live location | HAND | n/a | none | |
+| Download offline maps | HAND | n/a | none | |
+| Reviews | HAND | none | none | |
 
-## Outlook (Microsoft Graph)
+## Outlook
 
-| Feature | Mark | Laptop | Phone | Last result |
+Microsoft Graph with the owner's personal account. Developers reported mail sent this way from
+personal Outlook.com accounts bouncing in late 2026: test with a mail to yourself and check for a
+bounce before saying it was sent.
+
+| Feature | Mark | Laptop | Phone | Note |
 |---|---|---|---|---|
-| Read, search, summarise, draft, reply, forward, move, mark, categorise, attachments | OK | none | none | Needs Microsoft sign-in |
+| Read | OK | none | none | Needs Microsoft sign-in |
+| Search | OK | none | none | |
+| Filter | OK | none | none | |
+| Summarise | OK | none | none | |
+| Draft | OK | none | none | |
+| Reply | OK | none | none | |
+| Reply all | OK | none | none | |
+| Forward | OK | none | none | |
+| Move to a folder | OK | none | none | |
+| Mark read or unread | OK | none | none | |
+| Categorise | OK | none | none | |
+| Set importance | OK | none | none | |
+| Attachments | OK | none | none | |
 | Flag for follow-up | TEST | none | none | |
-| Send and delete, with confirmation | OK | none | none | Test with a mail to yourself and check for a bounce |
+| Send, after reading back recipient, subject and body | OK | none | none | |
+| Delete to Deleted Items, confirmed, never permanently | OK | none | none | |
 
 ## Phone features
 
-| Feature | Mark | Status | Last result |
-|---|---|---|---|
-| Open an app | OK | works | Spoken 2026-12-27 |
-| Call a contact, after a yes | OK | built | Not yet tried on the phone |
-| Media volume, mute | OK | works (unmute fix not rerun) | Typed |
-| Alarm, timer, show alarms | OK | built | Set in the phone's clock (2026-12-28); needs the new app installed. Until then kept on the laptop, which now announces it |
-| Calendar event, contact, SMS or email draft | OK | none | |
-| Camera, settings pages | OK | none (apps only) | |
-| Torch | OK | none | |
-| Brightness, Do Not Disturb | TEST | none | Each needs special access |
-| Cancel or snooze an alarm, read today's calendar | TEST | none | |
-| Wi-Fi, Bluetooth, data, aeroplane, hotspot, location, dark mode, battery saver | HAND | none | |
-| AppFunctions, SMS and call log access | NO | n/a | |
+| Feature | Mark | Laptop | Phone | Note |
+|---|---|---|---|---|
+| Alarm with time, days and label | OK | n/a | built | Days not built. Needs the new app installed |
+| Timer | OK | n/a | built | Needs the new app installed |
+| Show alarms | OK | n/a | built | Needs the new app installed |
+| Add a calendar event | OK | n/a | none | |
+| Add or edit a contact | OK | n/a | none | |
+| Draft an SMS or email | OK | n/a | none | |
+| Open the camera for photo or video | OK | n/a | none | |
+| Open any app | OK | n/a | works | Spoken 2026-12-27 |
+| Open any link | OK | n/a | built | |
+| Open any settings page | OK | n/a | none | |
+| Call a contact after confirmation | OK | n/a | built | |
+| Media volume and mute | OK | n/a | works | Unmute fix not rerun |
+| Torch | OK | n/a | none | |
+| Brightness | TEST | n/a | none | Special access, granted once |
+| Do Not Disturb | TEST | n/a | none | Special access, granted once |
+| Cancel or snooze an alarm | TEST | n/a | none | |
+| Read today's calendar | TEST | n/a | none | |
+| Wi-Fi, Bluetooth, mobile data, aeroplane mode, hotspot | HAND | n/a | none | Open the exact page |
+| Location, dark mode, battery saver | HAND | n/a | none | Same |
+| Android AppFunctions | NO | n/a | n/a | Only approved system assistants |
+| SMS and call log access | NO | n/a | n/a | Do not add now |
 
 ## Laptop features
 
-| Feature | Mark | Status | Last result |
-|---|---|---|---|
-| Open an app or website | OK | works | Typed |
-| Close, switch, minimise, maximise, arrange windows | OK | none (switches to an already open one) | |
-| System volume, mute, media controls | OK | works (volume up/down unit-tested only) | |
-| Per-app volume | OK | none | |
-| Windows settings pages | OK | opens Settings only | |
-| Brightness, dark mode, Bluetooth, Wi-Fi, night light | TEST | none | Warn before turning Wi-Fi off |
-| Files, folders, screenshot, lock | OK | none (opens listed code projects) | |
-| Shut down, restart, sleep | OK | none | |
-| Browser: open, search, tabs, back, refresh, find, zoom, bookmark | OK | open and YouTube search only | |
-| Type what I dictate, notes, reminders | TEST | works (typed into a text file; notes; reminders only while laptop voice runs) | |
-| Clipboard | TEST | none | |
+| Feature | Mark | Laptop | Phone | Note |
+|---|---|---|---|---|
+| Open an app | OK | works | n/a | |
+| Close an app or window | OK | none | n/a | |
+| Switch windows | OK | built | n/a | Only by "open X" when already open |
+| Minimise, maximise, arrange windows | OK | none | n/a | |
+| System volume | OK | built | n/a | |
+| Per-app volume | OK | none | n/a | |
+| Mute | OK | works | n/a | |
+| Media controls for any player | OK | works | n/a | |
+| Any Windows settings page | OK | none | n/a | Only the Settings front page |
+| Brightness, dark mode, night light | TEST | none | n/a | |
+| Bluetooth and Wi-Fi | TEST | none | n/a | Warn that turning Wi-Fi off cuts off the phone |
+| Find and open files | OK | none | n/a | |
+| Rename, move, copy files; create folders | OK | none | n/a | |
+| Delete to the Recycle Bin, confirmed | OK | none | n/a | |
+| Screenshot | OK | none | n/a | |
+| Lock | OK | none | n/a | |
+| Shut down, restart, sleep, confirmed | OK | none | n/a | |
+| Browser: open a site | OK | built | n/a | Listed sites only |
+| Browser: search the web | OK | none | n/a | |
+| New, close and reopen tab | OK | none | n/a | |
+| Back and refresh | OK | none | n/a | |
+| Find on page, zoom, bookmark | OK | none | n/a | |
+| Clipboard | TEST | none | n/a | |
+| Notes | TEST | built | n/a | |
+| Reminders | TEST | built | n/a | |
+| Type what I dictate | TEST | works | n/a | Into a Notepad file |
+
+## Apps not listed
+
+Open it, use its links and media controls if it has any, and be honest about the rest.

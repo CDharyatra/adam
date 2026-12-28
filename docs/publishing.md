@@ -5,7 +5,7 @@ work until asked. **Blocker** = cannot publish that feature or product as is.
 
 | # | Issue | Severity | What to do |
 |---|---|---|---|
-| 1 | [Spotify](https://developer.spotify.com/documentation/web-api/concepts/quota-modes): development mode allows 5 users and needs Premium; wider access needs a company application and review (forum reports say a large existing user base, unconfirmed) | Blocker for playlists | Public version only opens and searches Spotify by link |
+| 1 | Spotify's developer policy bans voice assistants and AI agents from controlling Spotify through its platform, and bans its content in AI models | Blocker | No Web API or SDK. General media controls, Android play-from-search and search links only. Clear voice control with Spotify in writing before release |
 | 2 | Speech output uses espeak-ng (GPL-3.0) | Blocker unless the laptop app is GPL | Replace the pronunciation step, or publish under GPL |
 | 3 | "Hey Adam" model was trained on audio licensed for non-commercial use | Blocker | Train or find a commercially usable wake model |
 | 4 | [Play bans autonomous use of accessibility services](https://support.google.com/googleplay/android-developer/answer/10964491) | Settled by design | The new app has none |
@@ -26,7 +26,7 @@ work until asked. **Blocker** = cannot publish that feature or product as is.
 | 19 | [`READ_CONTACTS` on Android 17](https://support.google.com/googleplay/android-developer/answer/16935362): allowed only if the Contact Picker is not enough; compliance from 2027-01-27. A "Personal Assistants" use case is listed ("Call them at") | High | Declaration explaining spoken-name calling; fall back to the Contact Picker |
 | 20 | [New personal Play accounts](https://support.google.com/googleplay/android-developer/answer/14151465) need a closed test: 12 testers for 14 days | Required | Recruit testers early, or use an organisation account |
 | 21 | [YouTube API](https://developers.google.com/youtube/terms/developer-policies-guide): default quota is small, more needs a compliance audit, and using several projects to get round it is forbidden. A shared key cannot ship | Blocker for public playback by search | Pass the audit, or ship search links only; asking each user for their own key may not be allowed |
-| 22 | [Spotify development mode](https://developer.spotify.com/documentation/web-api/tutorials/february-2026-migration-guide) also requires the app owner to keep Premium, and some endpoints were removed | Blocker (with 1) | Phone intents and media keys for the public build |
+| 22 | (Superseded by 1: the Spotify API is not used) | Closed | |
 | 23 | Notification access for media details and seeking | Unconfirmed | Read the Play policy before step 2 ships; optional feature |
 | 24 | The old app in `app/` uses an accessibility service | Blocker if ever shipped | Delete it (awaiting approval) |
 | 25 | "Appear on top" permission, used only so "open X" works while another app is in front | Review risk | Explain in the listing; the app works without it while on screen |
@@ -34,3 +34,4 @@ work until asked. **Blocker** = cannot publish that feature or product as is.
 
 Google Maps links need no key or billing. Sign-ins must use OAuth with PKCE, so
 no secret ships.
+| 27 | Contact names and numbers are copied to the user's laptop | Required | Say so clearly and get agreement before copying; keep working if refused; delete on unpair |

@@ -1,5 +1,7 @@
 # Adam agent: design (Phase 2, awaiting approval)
 
+> **Out of date for Spotify:** no Web API or SDK is used (see capabilities.md).
+
 Date: 2026-12-27. Background: [capability-matrix.md](capability-matrix.md),
 [research.md](research.md). The voice layer's design is in
 [design-voice.md](design-voice.md). **Not built yet** unless marked "exists".

@@ -1,5 +1,7 @@
 # Phase 0: what Adam can do, and how
 
+> **Out of date for Spotify:** no Web API or SDK is used (see capabilities.md).
+
 Date: 2026-12-27. Branch: `phone-agent`. **Nothing in the tables is built or
 tested for this plan**; ratings are predictions from current documentation and
 the existing code. Waiting for approval before Phase 1.
