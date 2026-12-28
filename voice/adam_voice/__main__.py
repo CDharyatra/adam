@@ -31,6 +31,7 @@ from .store import Store
 from .stages.kws import KeywordSpotter
 from .stages.llm import LlamaServer, LlmError
 from .stages.tts import KokoroTts
+from .state import State
 
 RAW_FRAMES = 70  # about 2 s of unprocessed microphone, for a missed "stop"
 
@@ -111,9 +112,11 @@ def main(argv=None) -> int:
         "".join(server.stream([{"role": "user", "content": "Hi"}], max_tokens=1))
 
         store = Store(ROOT / "data" / "adam.db")
-        toolbox = load(Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
-                               code=windows.vscode(), unsupported=ConversationLog(ROOT / "data" / "unsupported.jsonl").missed,
-                               **place_services()), action_log)
+        context = Context(store, apps=config["apps"], projects=config.sections.get("projects", {}),
+                          code=windows.vscode(), state=State(ROOT / "data" / "context.bin"),
+                          unsupported=ConversationLog(ROOT / "data" / "unsupported.jsonl").missed,
+                          **place_services())
+        toolbox = load(context, action_log)
         talk_log = ConversationLog(ROOT / "data" / "conversations.jsonl")
         with SilentPlayer() if args.mute else Speaker() as player:
             responder = Responder(
@@ -121,7 +124,8 @@ def main(argv=None) -> int:
                 player, on_chunk=lambda text: print(f"  ADAM: {text}"), toolbox=toolbox,
                 shared=SharedHistory(ROOT / "data" / "history.json"),
                 words=lambda m: server.stream(m, max_tokens=300),
-                record=lambda turn: talk_log.add({"device": "laptop", **turn}))
+                record=lambda turn: talk_log.add({"device": "laptop", **turn}),
+                state=context.state, prepare=lambda words: setattr(context.request, "words", words))
             if args.text:
                 for text in args.text:
                     print(f"  YOU: {text}")

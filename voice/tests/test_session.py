@@ -117,14 +117,14 @@ def test_any_installed_app_can_be_opened_on_the_laptop(tmp_path):
 
 
 def test_the_model_can_say_it_cannot_and_it_is_noted(tmp_path):
-    words = "send a message on WhatsApp to deepika saying hi"
-    rig = Rig(tmp_path, model=[[ToolCall("unsupported", {"request": "send WhatsApp messages"})]])
-    assert rig.say(words) == "I can't send WhatsApp messages yet."
+    words = "post a picture on Instagram"
+    rig = Rig(tmp_path, model=[[ToolCall("unsupported", {"request": "post to Instagram"})]])
+    assert rig.say(words) == "I can't post to Instagram yet."
     assert rig.missed == [words]
 
 
 def test_an_unrelated_app_picked_by_the_model_is_not_asked_about(tmp_path):
-    words = "send a message on WhatsApp to deepika saying hi"
+    words = "share my holiday photos with everyone"
     rig = Rig(tmp_path, model=[[ToolCall("open", {"name": "gmail"})]])
     assert rig.say(words) == "I can't do that yet."
     assert rig.orders == [] and rig.missed == [words]

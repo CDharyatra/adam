@@ -21,5 +21,12 @@ class ContactsTest {
     @Test fun onePersonWithTwoNumbersIsOnePersonAndTheMainOneIsUsed() =
         assertEquals("5", Contacts.match("priya", people).single().number)
 
+    @Test fun aChatLinkCarriesTheDigitsAndTheWords() =
+        assertEquals("https://wa.me/919800000000?text=I%27ll%20be%20late%20%26%20tired",
+            Contacts.chatLink("+91 98000-00000", "I'll be late & tired"))
+
+    @Test fun aNumberWithoutACountryCodeGetsNoLink() =
+        assertEquals(null, Contacts.chatLink("9800000000", "hi"))
+
     @Test fun nobodyIsNobody() = assertEquals(emptyList<String>(), names("Asha"))
 }

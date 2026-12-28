@@ -10,7 +10,13 @@ Full wording of Parts A, B, C: [context-brief.md](context-brief.md). Design:
 
 - [x] Phone timers and maps delivery; nothing done unasked (88322f6)
 - [ ] Voice tests 2-8 on the real phone (test 1 passed 2026-12-27, 1.3 s)
-- [ ] Context (Part A), with WhatsApp open chat and prefill
+- [ ] Context (Part A), with WhatsApp open chat and prefill. So far (2026-12-28, tests and real
+      model with a simulated phone, **not on the real phone**): encrypted record, message asked
+      for and filled in, which-contact question, "her", cancel, interruption, stale-task
+      question, "new conversation", 30-minute expiry, logs without names or message text.
+      Next: contact sync to the laptop, names by sound and speech hints, open a chat with no
+      message, corrections, repeat and undo, result lists, "on my laptop instead", times,
+      groups, choices remembered, then the 50+ conversations
 - [ ] Hindi-English speech: compare local multilingual models on the owner's voice; show results
       before switching; no worse English, no noticeably slower replies
 - [ ] Media controls
@@ -84,7 +90,7 @@ question, not "I can't do that yet".
 
 ### Logs
 
-- [ ] No message text; keep time, device, action, app, context used, missing details, result, error
+- [x] No message text; keep time, device, action, app, context used, missing details, result, error
 
 ## Part B: features
 

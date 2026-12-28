@@ -65,4 +65,6 @@ class ConversationLog:
 
     def missed(self, words: str) -> None:
         """Something asked for that Adam cannot do yet."""
+        if re.search(r"\b(message|text|whatsapp|e?-?mail|call|ring|sms|tell)\b", words, re.IGNORECASE):
+            words = "(about a person or a message: not logged)"
         self.add({"said": words})

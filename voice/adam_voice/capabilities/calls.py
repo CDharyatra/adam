@@ -36,6 +36,7 @@ def capabilities(context) -> list[Capability]:
         if status != "found":
             return Said(_PHONE_FAILS.get(status, "Your phone didn't answer."), ok=False)
         label, perform, answer = found["label"], request.perform, {}
+        context.state.mention("person", label)
 
         def report() -> Said:
             if answer.get("status") == "calling":
@@ -43,7 +44,7 @@ def capabilities(context) -> list[Capability]:
             return Said(_PHONE_FAILS.get(answer.get("status"), f"I couldn't call {label}."), ok=False)
 
         return Action(
-            label, lambda: answer.update(perform({"action": "call", "name": label}) or {}),
+            "a contact", lambda: answer.update(perform({"action": "call", "name": label}) or {}),
             f"Calling {label}.", f"I asked your phone to call {label}, but it didn't say whether "
             "it did.", question=f"Call {label}?", report=report, device="phone",
             verify=lambda: Status.DONE if answer else Status.UNCONFIRMED)
@@ -57,4 +58,4 @@ def capabilities(context) -> list[Capability]:
     return [Capability(
         "call_contact", "Call a person from the user's contacts.", call_contact,
         {"name": {"type": "string"}}, ("name",), intercept=asked, risk="confirm",
-        devices=("laptop", "phone"), verbs=r"\b(call|ring|phone|dial)\b")]
+        devices=("laptop", "phone"), private=True, verbs=r"\b(call|ring|phone|dial)\b")]

@@ -78,6 +78,7 @@ class Capability:
     # ask for that (see requested), this is put to the user as a question first
     ask: Callable[[dict], str] | None = None
     alone: str = ""  # a whole sentence that is clear enough without any of the verbs
+    private: bool = False  # names people or carries their words: kept out of the logs
 
     def spec(self) -> dict:
         return {"type": "function", "function": {
@@ -126,6 +127,10 @@ class Toolbox:
         """Questions that are answered by looking, whatever the model would have said."""
         return [ToolCall(tool.name, arguments) for tool in self._tools.values()
                 if tool.intercept for arguments in tool.intercept(said)]
+
+    def private(self, name: str) -> bool:
+        tool = self._tools.get(name)
+        return bool(tool and tool.private)
 
     def doubtful(self, call: ToolCall, said: str) -> bool:
         """A call a question gives no grounds for."""

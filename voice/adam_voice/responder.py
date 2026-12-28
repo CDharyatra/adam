@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 
+from . import dialog
 from .splitter import ClauseSplitter
 from .tools import Confirm, ToolCall, is_no, is_yes
 
@@ -30,10 +31,13 @@ TOOLS = (
     "If any part of a request has no tool, call unsupported for that part. "
     "You cannot send messages or email yet."
 )
-CONFIRM_S = 20  # how long a yes counts
+CONFIRM_S = 120  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
 _DONE = object()
+# words about reaching a person: never written to the logs
+_PERSONAL = re.compile(r"\b(message|text|whatsapp|e?-?mail|call|ring|sms|tell)\b", re.IGNORECASE)
+PRIVATE = "(about a person or a message: not logged)"
 # words that say something was done: without a tool call, nothing was
 CLAIM = re.compile(
     r"\bI(?:'ve| have)(?: now| just)? (?:noted|saved|set|added|sent|scheduled|created|deleted|"
@@ -56,12 +60,14 @@ COMMAND = re.compile(
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
                  keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None,
-                 shared=None, prepare: Callable[[str], None] = None, words=None):
+                 shared=None, prepare: Callable[[str], None] = None, words=None, state=None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
         self._record = record
         self._words = words  # the model with no tools, for a question it tried to act on
+        self._state = state  # the structured record, to read each sentence against
+        self._turn = dialog.Turn()
         self._shared = shared  # the conversation as the other device left it
         self._prepare = prepare or (lambda text: None)  # says who is asking, before anything runs
         self._pending: Confirm | None = None
@@ -111,7 +117,7 @@ class Responder:
         if self._shared:
             self.history = self._shared.load()
         self._prepare(text)
-        answer = None
+        answer, self._turn = None, dialog.Turn()
         if self.awaiting:  # anything but a plain yes leaves things as they are
             if is_yes(text):
                 answer = self._confirmed(self._pending, *self._rest)
@@ -119,6 +125,16 @@ class Responder:
                 answer = lambda chunks, actions, generation: chunks.put("Okay, I left it.")
         self._pending = None
         intercept = getattr(self._toolbox, "intercept", None)
+        if answer is None and self._state:
+            self._turn = turn = dialog.read(text, self._state, intercept or (lambda words: []))
+            if turn.forget:
+                self.history = []
+            if turn.reply:
+                answer = lambda chunks, actions, generation: chunks.put(turn.reply)
+            elif turn.calls:
+                # no words to check these against: the record says what they mean
+                answer = lambda chunks, actions, generation: self._steps(
+                    turn.calls, None, actions, generation, chunks)
         if answer is None and intercept and (calls := intercept(text)):
             answer = lambda chunks, actions, generation: self._steps(
                 calls, text, actions, generation, chunks)
@@ -252,12 +268,25 @@ class Responder:
         if errors:
             print(f"\n  language model error: {errors[0]}")
             self._say(FAILED, generation)
+        if self._turn.then and generation == self._generation:
+            self._say(self._turn.then, generation)
         while not self._player.idle and generation == self._generation:
             time.sleep(0.02)
         heard = " ".join(t for t in self._player.started if t != FAILED)
         if self._pending:  # the time to say yes starts when the question has been said
             self.pending_until = time.monotonic() + CONFIRM_S
         self._note(text, actions, heard, errors)
+        if self._turn.forget:
+            actions, heard = [], ""
+        private = any(self._private(call) for call, _ in actions)
+        if self._state:
+            for call, result in actions:
+                self._record_action(call, result)
+        if private:  # who and what about stays; the words of a message do not
+            who = self._state.person() if self._state else None
+            text = f"(a request about {who or 'someone'})"
+            actions = [(ToolCall(c.name, {k: v for k, v in c.arguments.items() if k != "text"}), r)
+                       for c, r in actions]
         if actions:  # it happened, whether or not the result was heard
             self.history.append({"role": "user", "content": text})
             made, results = [], []
@@ -279,13 +308,40 @@ class Responder:
         if self._shared:
             self._shared.save(self.history)
 
+    def _private(self, call) -> bool:
+        private = getattr(self._toolbox, "private", None)
+        return bool(private and private(call.name))
+
+    def _record_action(self, call, result) -> None:
+        ok = getattr(result, "ok", True)
+        device = "phone" if "phone" in str(result) else "laptop"
+        self._state.did(call.name, device, ok)
+        if call.name == "open" and ok:
+            self._state.using(str(call.arguments.get("name", "")).lower(), device)
+        elif call.name == "search_youtube" and ok:
+            self._state.using("youtube", device)
+        elif call.name == "message":
+            self._state.using("whatsapp", "phone")
+
     def _note(self, said: str, actions: list, reply: str, errors: list) -> None:
         if not self._record:
             return
+        calls = [{"tool": c.name, "arguments": c.arguments, "result": str(r)} for c, r in actions]
+        context = {}
+        if self._turn.used:
+            context["used"] = self._turn.used
+        if self._state and (task := self._state.task()):
+            context["missing"] = task["missing"]
+        private = any(self._private(c) for c, _ in actions) or (
+            self._turn.used or _PERSONAL.search(said))
+        if private:  # enough to find a bug: which action, what was given, whether it worked
+            calls = [{"tool": c.name, "given": sorted(c.arguments or {}),
+                      "ok": getattr(r, "ok", True)} for c, r in actions]
+            said = reply = PRIVATE
         turn = {"said": said, "reply": reply,
-                "seconds": round(time.perf_counter() - self.marks["start"], 2),
-                "calls": [{"tool": c.name, "arguments": c.arguments, "result": str(r)}
-                          for c, r in actions]}
+                "seconds": round(time.perf_counter() - self.marks["start"], 2), "calls": calls}
+        if context:
+            turn["context"] = context
         if errors:
             turn["error"] = str(errors[0])
         try:

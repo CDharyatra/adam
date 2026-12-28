@@ -83,8 +83,8 @@ cache where the terms allow, handle running out politely. Publishing blocker.
 
 | Feature | Mark | Laptop | Phone | Note |
 |---|---|---|---|---|
-| Open a chat by contact | OK | none | none | Official chat links |
-| Prefill a message, you tap send | OK | none | none | Being built now |
+| Open a chat by contact | OK | none | none | Only with a message so far |
+| Prefill a message, you tap send | OK | none | built | 2026-12-28. Needs the new app installed. Laptop needs contact sync |
 | Share a photo, file, link or location | TEST | n/a | none | You choose the chat and send |
 | Voice or video call | HAND | none | none | |
 | Status | HAND | none | none | |

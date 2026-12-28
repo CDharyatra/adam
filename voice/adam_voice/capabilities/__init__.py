@@ -14,6 +14,7 @@ from datetime import datetime
 from .. import apps as programs, desk, screen
 from ..media import WindowsMedia, WindowsSpeaker
 from .. import windows as system
+from ..state import State
 from ..store import Store
 from ..tools import Status, Toolbox
 
@@ -68,6 +69,7 @@ class Context:
     code: str | None = None
     timeout: float = 6.0  # how long to look for a window
     request: Request = field(default_factory=Request)
+    state: State = field(default_factory=State)  # the conversation's record
     places: object = None  # PlaceIndex, once map data is downloaded
     router: object = None
     saved: object = None  # SavedPlaces

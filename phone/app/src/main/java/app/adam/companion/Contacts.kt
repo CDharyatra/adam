@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.telephony.PhoneNumberUtils
+import android.telephony.TelephonyManager
+import java.net.URLEncoder
+import java.util.Locale
 
 /** Finds a person by spoken name and calls them. Numbers stay on the phone. */
 object Contacts {
@@ -41,6 +45,26 @@ object Contacts {
             1 -> Outcome("found", found[0].name)
             else -> Outcome("ambiguous", options = found.map { it.name })
         }
+    }
+
+    /** WhatsApp's own chat link: digits with the country code, and the words to fill in. */
+    fun chatLink(international: String, text: String): String? {
+        if (!international.startsWith("+")) return null  // never guess a country code
+        val digits = international.filter { it.isDigit() }
+        if (digits.length < 8) return null
+        return "https://wa.me/$digits?text=" +
+            URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    }
+
+    /** The link for one person, or null if their number cannot be completed. */
+    fun chat(context: Context, name: String, text: String): String? {
+        val number = match(name, all(context)).singleOrNull()?.number ?: return null
+        if (number.trim().startsWith("+")) return chatLink(number.trim(), text)
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        val country = phone?.simCountryIso?.ifEmpty { null } ?: phone?.networkCountryIso
+            ?.ifEmpty { null } ?: Locale.getDefault().country
+        val full = PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT))
+        return full?.let { chatLink(it, text) }
     }
 
     fun call(context: Context, name: String): Outcome {
