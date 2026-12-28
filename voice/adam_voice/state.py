@@ -64,6 +64,17 @@ class State:
     def mention(self, kind: str, value) -> None:
         self._set(kind, value)
 
+    def last(self) -> dict | None:
+        """The last thing run: its tool and arguments."""
+        return self._load().get("last")
+
+    def alarm(self) -> dict | None:
+        return self._load().get("alarm")
+
+    def options(self) -> list[str]:
+        """The names last offered to choose between."""
+        return self._load().get("options", [])
+
     def load_song(self) -> str | None:
         return self._load().get("song")
 

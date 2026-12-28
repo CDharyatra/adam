@@ -319,6 +319,8 @@ class Responder:
         ok = getattr(result, "ok", True)
         device = "phone" if "phone" in str(result) else "laptop"
         self._state.did(call.name, device, ok)
+        if call.name != "unsupported":
+            self._state.mention("last", {"tool": call.name, "args": call.arguments or {}})
         if call.name == "open" and ok:
             self._state.using(str(call.arguments.get("name", "")).lower(), device)
         elif call.name == "search_youtube" and ok:

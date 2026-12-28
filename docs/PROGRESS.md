@@ -14,8 +14,10 @@ Full wording of Parts A, B, C: [context-brief.md](context-brief.md). Design:
       model with a simulated phone, **not on the real phone**): encrypted record, message asked
       for and filled in, which-contact question, "her", cancel, interruption, stale-task
       question, "new conversation", 30-minute expiry, logs without names or message text.
+      Added: repeat, undo, "same for …", "the other one", "I said X not Y", "I meant Spotify",
+      "on my laptop instead", alarm asked for and "make it 7 instead" (tests only).
       Next: contact sync to the laptop, names by sound and speech hints, open a chat with no
-      message, corrections, repeat and undo, result lists, "on my laptop instead", times,
+      message, result lists, "on my laptop instead", times,
       groups, choices remembered, then the 50+ conversations
 - [ ] Hindi-English speech: compare local multilingual models on the owner's voice; show results
       before switching; no worse English, no noticeably slower replies

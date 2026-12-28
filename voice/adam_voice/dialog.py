@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import followups
 from .tools import ToolCall, is_no, is_yes
 
 _NEW = re.compile(r"\W*(?:new conversation|forget that|forget it all|start over)\W*", re.IGNORECASE)
@@ -57,6 +58,8 @@ def read(said: str, state, intercept=lambda words: []) -> Turn:
         state.close_task()
         return Turn(calls=[ToolCall("call_contact", {"name": state.person()})], used="person")
     task = state.task()
+    if not task and (found := followups.read(words, state)):
+        return Turn(calls=found[0], reply=found[1], used="follow-up")
     if not task:
         return Turn(reply="Okay.", used="nothing to cancel") if _DROP.fullmatch(words) else Turn()
     filled, missing = task["filled"], task["missing"]
@@ -82,6 +85,10 @@ def read(said: str, state, intercept=lambda words: []) -> Turn:
         question = f"Still want to message {who}?"
         state.open_task(task["action"], "still", question, **filled)
         return Turn(reply=question, used="stale task")
+    if missing == "when":
+        state.close_task()
+        call = {"when": words, "label": filled.get("label", "")}
+        return Turn(calls=[ToolCall("timer_answer", call)], used="answering: when")
     if missing == "text" and not message:
         return Turn(calls=[ToolCall(task["action"], {"text": _SAY.sub("", words)})],
                     used="answering: text")

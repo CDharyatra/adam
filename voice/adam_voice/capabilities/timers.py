@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from ..tools import Action, Capability, Said, Status
 from .matching import matching
+from .sums import number
 
 _DURATION = re.compile(r"((set )?((a|an|the) )?(timer|alarm|reminder)|timer|alarm|reminder|([\w-]+\s+){0,3}(hours?|minutes?|seconds?)"
                        r"(\s+(timer|alarm|reminder))?)?", re.IGNORECASE)
@@ -17,8 +19,39 @@ _TIME_SAID = re.compile(
 HOW_LONG = Said("For how long, or at what time?", ok=False)
 
 
-def _check(arguments: dict, said: str) -> str | None:
-    return None if _TIME_SAID.search(said) else HOW_LONG
+_NO_TIME = re.compile(
+    r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:set|create|make|add|start)(?: me)?(?: (?:an?|another))? (?:alarm|timer|reminder)"
+    r"(?: for me)?(?: please)?[\s.!?]*", re.IGNORECASE)
+_DELAY = re.compile(r"(?:(?:in|for|after) )?(?:(?P<half>half an)|(?P<n>[\w-]+)) "
+                    r"(?P<unit>second|minute|hour)s?(?: (?:later|from now))?", re.IGNORECASE)
+_CLOCK = re.compile(r"(?:(?:at|for|to) )?(?P<hour>[a-z]+|\d{1,2})(?:[: ](?P<minute>\d{2}|(?![ap]\.?m)[a-z]+))?"
+                    r"(?: ?o'clock)?(?: ?(?P<half>a\.?m\.?|p\.?m\.?))?", re.IGNORECASE)
+
+
+def when(words: str, now: datetime) -> dict | None:
+    """set_timer's arguments for "6:30", "seven pm" or "in ten minutes"."""
+    words = words.strip(" .!?").lower()
+    if found := _DELAY.fullmatch(words):
+        if found["half"]:
+            return {"minutes": 30} if found["unit"] == "hour" else None
+        n = 1 if found["n"] in ("a", "an") else number(found["n"])
+        return {f"{found['unit']}s": int(n)} if n else None
+    if not (found := _CLOCK.fullmatch(words)):
+        return None
+    hour = number(found["hour"])
+    minute = number(found["minute"]) if found["minute"] else 0
+    if hour is None or minute is None or not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    hour, minute, half = int(hour), int(minute), (found["half"] or "").replace(".", "")
+    if half:
+        hour = hour % 12 + (12 if half == "pm" else 0)
+    elif 1 <= hour <= 12:  # whichever of the two comes next
+        def wait(h):
+            due = now.replace(hour=h, minute=minute, second=0, microsecond=0)
+            return (due - now).total_seconds() % 86400 or 86400
+        hour = min((hour % 12, hour % 12 + 12), key=wait)
+    return {"at": f"{hour:02d}:{minute:02d}"}
 
 
 def _clock(t: datetime) -> str:
@@ -27,6 +60,14 @@ def _clock(t: datetime) -> str:
 
 def capabilities(context) -> list[Capability]:
     store, now = context.store, context.now
+
+    def check(arguments: dict, said: str) -> str | None:
+        if _TIME_SAID.search(said):
+            return None
+        label = arguments.get("label", "").strip(" .")
+        context.state.open_task("set_timer", "when", str(HOW_LONG),
+                                label="" if _DURATION.fullmatch(label) else label)
+        return HOW_LONG
 
     def set_timer(label: str = "", hours: int = 0, minutes: int = 0, seconds: int = 0,
                   at: str = "") -> str | Action:
@@ -46,6 +87,11 @@ def capabilities(context) -> list[Capability]:
             name = f"{re.sub(r'(hour|minute|second)s', r'\1', length)} timer"
         else:
             return HOW_LONG
+        context.state.close_task()
+        context.state.mention("alarm", {
+            "name": label or name, "label": label, "due": due.strftime("%H:%M"),
+            "kind": "at" if clock else "delay",
+            "phone": bool(on_phone())})
         if phone := on_phone():
             if clock:
                 order = {"command": "alarm", "hour": due.hour, "minute": due.minute}
@@ -95,6 +141,40 @@ def capabilities(context) -> list[Capability]:
                       verify=lambda: Status.DONE if answer else Status.UNCONFIRMED,
                       report=report, device="phone")
 
+    def timer_answer(when_: str = "", label: str = "") -> "str | Action":
+        times = when(when_, now())
+        if not times:
+            context.state.open_task("set_timer", "when", str(HOW_LONG), label=label)
+            return HOW_LONG
+        return set_timer(label=label, **times)
+
+    def change_timer(when_: str) -> "str | Action":
+        """"Make it 7 instead": set the new one in place of the last."""
+        old = context.state.alarm()
+        if not old:
+            return Said("There's nothing to change yet.", ok=False)
+        relative = re.fullmatch(r"(.+?) (later|earlier)", when_.strip(" .!?"), re.IGNORECASE)
+        if relative and (by := when(relative[1], now())) and "at" not in by:
+            step = timedelta(**by) * (1 if relative[2].lower() == "later" else -1)
+            at = (datetime.strptime(old["due"], "%H:%M") + step).strftime("%H:%M")
+            times = {"at": at}
+        elif old["kind"] == "delay" and number(when_.strip(" .!?")):
+            times = {"minutes": int(number(when_.strip(" .!?")))}
+        else:
+            times = when(when_, now())
+        if not times:
+            return Said("What time should it be instead?", ok=False)
+        if not old["phone"]:
+            mine = [t for t in store.timers() if t[1] == old["name"]]
+            if mine:
+                store.remove_timer(max(t[0] for t in mine))
+        made = set_timer(label=old["label"], **times)
+        if old["phone"] and isinstance(made, Action):
+            said = made.report
+            return replace(made, report=lambda: Said(
+                f"{said()} The old one is still set in your clock; switch it off there."))
+        return made
+
     def list_timers() -> "str | Action":
         if phone := on_phone():
             return clock_order(phone, {"command": "show_alarms"}, "alarms",
@@ -132,11 +212,16 @@ def capabilities(context) -> list[Capability]:
                    set_timer, {"label": {**text, "description": "what to remind about"},
                                "hours": number, "minutes": number, "seconds": number,
                                "at": {**text, "description": "clock time, 24-hour HH:MM"}},
-                   check=_check, ask=wording, devices=both,
+                   check=check, intercept=lambda said: [{}] if _NO_TIME.fullmatch(said.strip())
+                   else [], ask=wording, devices=both,
                    verbs=r"\b(remind|reminder|timer|alarm|wake)\b|\btell me\b|\bset\b",
                    # the answer to "For how long, or at what time?"
                    alone=r"(?:(?:for|in|at) )?(?:an?|half an?|[\w:]+)(?: and a half)? ?"
                          r"(?:hours?|minutes?|seconds?|a\.?m\.?|p\.?m\.?|o'clock)[.!]?|(?:at )?(?:noon|midnight)[.!]?"),
+        Capability("timer_answer", "", lambda when, label="": timer_answer(when, label),
+                   {"when": text, "label": text}, hidden=True, devices=both),
+        Capability("change_timer", "", lambda when: change_timer(when), {"when": text},
+                   hidden=True, devices=both),
         Capability("list_timers", "List the running timers and reminders.", list_timers,
                    devices=both),
         Capability("cancel_timer", "Cancel a timer or reminder.", cancel_timer, {"label": text},

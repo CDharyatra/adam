@@ -49,6 +49,7 @@ def capabilities(context) -> list[Capability]:
         status = found.get("status")
         if status == "ambiguous":
             options = found.get("options", [])[:3]
+            state.mention("options", options)
             question = f"Which one: {' or '.join(options)}?"
             state.open_task("message", "which", question, person=person, options=options,
                             text=text)
