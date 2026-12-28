@@ -23,7 +23,21 @@ for failed, misunderstood or unsupported requests, and fix them by cause.
    answered "I can't do that yet"; garbled speech should get a question instead.
    Indian English and names: not measured.
 
-2. **Context (Part A): design in [context-design.md](context-design.md), waiting for approval.**
+2. **Context (Part A): [design](context-design.md) approved 2026-12-28. Order:**
+   1. Phone timers and maps delivery, and nothing done unasked: **done** (commit 88322f6).
+      The new app is not installed yet (phone not on USB); the running server predates it.
+   2. Context work with WhatsApp chats: **not started**.
+   3. Hindi-English speech: compare local multilingual models on the owner's voice (accuracy,
+      speed, memory); show results before switching.
+   4. The rest of the approved list.
+
+   Owner's conditions for contacts: names and numbers only; paired encrypted link only; stored
+   encrypted outside git; never logged; kept in sync with edits and deletions; wiped on unpair
+   or "forget my contacts"; everything else works if access is refused; publishing.md must say
+   other users are told and agree first. For logs: no message text; keep time, device, action,
+   app, context used, missing details, result, error.
+
+   Ask before adding: phone location permission (directions currently start from saved home).
 
 ## Standing instructions
 
