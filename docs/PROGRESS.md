@@ -8,7 +8,7 @@ Full wording of Parts A, B, C: [context-brief.md](context-brief.md). Design:
 
 ## Build order
 
-- [x] Phone timers and maps delivery; nothing done unasked (88322f6)
+- [x] Phone timers and maps delivery; nothing done unasked (c9613fa)
 - [ ] Voice tests 2-8 on the real phone (test 1 passed 2026-12-27, 1.3 s)
 - [ ] Context (Part A), with WhatsApp open chat and prefill. So far (2026-12-28, tests and real
       model with a simulated phone, **not on the real phone**): encrypted record, message asked
