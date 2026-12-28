@@ -1,0 +1,17 @@
+{"n":"u-wa","t":[["launch WhatsApp",["open:whatsapp"]],["drop Arjun a message",[],"what should i say to arjun"],["can we meet tomorrow",["whatsapp:arjun nair:can we meet tomorrow\\??"]]]}
+{"n":"u-which","t":[["send a message to Rahul saying happy new year",[],"which"],["Das",["whatsapp:rahul das:happy new year\\.?"]],["again",["whatsapp:rahul das:happy new year\\.?"]]]}
+{"n":"u-aside","t":[["text Mum",[],"what should i say"],["what day is it?",[],"so, what should i tell mum"],["cancel that",[]],["okay",[]]]}
+{"n":"u-call","t":[["ring Dipika",[],"call dipika rao\\?"],["yeah go ahead",["call:dipika rao"]],["now message her that sorry",["whatsapp:dipika rao:sorry\\.?"]]]}
+{"n":"u-media","t":[["play Shape of You",["play:shape of you|link:.*shape of you.*"]],["turn it up",["media:volume_up.*"]],["skip this one",["media:next"]],["go back",["media:previous|media:seek.*"]],["stop the music",["media:pause"]]]}
+{"n":"u-alarm","t":[["wake me up",[],"when|time"],["at seven am",["clock:alarm:7:0.*"]],["actually make it quarter past seven",["clock:alarm:7:15.*"]]]}
+{"n":"u-remarks","t":[["WhatsApp has been really slow lately",[]],["someone should call a plumber",[]],["I love this song",[]]]}
+{"n":"u-yt","t":[["search YouTube for yoga for beginners",["link:youtube:.*yoga.*"]],["play the second one",[],"can't|cannot|tap"],["mute it",["media:(mute|volume_down).*"]],["unmute",["media:(unmute|volume_up).*"]]]}
+{"n":"u-maps","t":[["navigate to the airport",["link:maps:.*airport.*"]],["message Priya that I'm heading there",["whatsapp:priya sharma:i'm heading there\\.?"]],["do the same for Arjun",["whatsapp:arjun nair:i'm heading there\\.?"]]]}
+{"n":"u-devices","t":[["open the calculator on my computer",["laptop:.*calc.*"]],["and on my phone",["open:calculator"]],["close it",[]]]}
+{"n":"u-old","t":[["open Spotify",["open:spotify"]],["search for Arijit Singh",["link:spotify:.*arijit.*"]],["search for biryani places",["link:(youtube|maps|spotify|browser|google|chrome)?:?.*biryani.*"],"",{"ago":20}]]}
+{"n":"u-none","t":[["undo that",[],"nothing"],["do that again",[],"nothing"],["the first one",[]]]}
+{"n":"u-spoken","t":[["uh okay so, message Pria saying I'm outside",["whatsapp:priya sharma:i'm outside\\.?"]],["and um call Arjun",[],"call arjun nair\\?"],["nah",[]]]}
+{"n":"u-pron","t":[["message her",[],"who"],["Dipika",[],"what should i say"],["forget it",[]]]}
+{"n":"u-long","t":[["open YouTube",["open:youtube"]],["search for news",["link:youtube:.*news.*"],"",{"ago":8}],["pause",["media:pause"],"",{"ago":9}]]}
+{"n":"u-hindi","t":[["Mum ko call karo",[],"call mum\\?"],["haan",["call:mum"]],["gaana bajao",["play:.*|media:play"]]]}
+{"n":"u-fix","t":[["set a timer for fifty minutes",["clock:timer.*3000"]],["no, fifteen",["clock:timer.*900"]],["undo that",[]]]}

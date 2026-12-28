@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 
 from ..places.index import distance_km
@@ -9,6 +10,14 @@ from ..places.resolve import Ask, Found, Missing, Resolver, label, on_the_way, p
 from ..tools import BEHIND, Action, Capability, Said, Status
 
 MAX_STOPS = 3  # what Maps links take in a phone browser; nine elsewhere
+
+
+_LEAD = r"(?:(?:can|could|would) you )?(?:please )?(?:(?:now|then|and) )?"
+_SEARCH = re.compile(_LEAD + r"(?:search|look|find)(?: for)? (?P<query>.+?)[\s.!?]*",
+                     re.IGNORECASE)
+_ON_MAPS = re.compile(
+    _LEAD + r"(?:search|look|find)(?: for)? (?P<query>.+?) (?:on|in) (?:google )?maps[\s.!?]*",
+    re.IGNORECASE)
 
 
 class Refused(Exception):
@@ -91,6 +100,8 @@ def capabilities(context) -> list[Capability]:
             if len(extras) == len(stops) == 1:
                 said += f", about {max(extras[0], 1):.0f} minutes extra"
         said += "." + note
+        context.state.mention(
+            "link", f"https://www.google.com/maps/search/?api=1&query={where(destination['point'])}")
         request, device = context.request, context.request.device
         content = " | ".join(f"{p['name']} @ {p['point'][0]:.5f},{p['point'][1]:.5f}"
                              for p in [*stops, destination])
@@ -131,6 +142,37 @@ def capabilities(context) -> list[Capability]:
                       "I sent the route to your phone, but it didn't say whether it opened.",
                       content=content, device="phone", report=report,
                       verify=lambda: Status.DONE if answer else Status.UNCONFIRMED)
+
+    def search_maps(query: str) -> "Said | Action":
+        """Maps' own search, for "coffee" rather than one place. Needs no map data here."""
+        request, answer = context.request, {}
+        url = f"https://www.google.com/maps/search/?api=1&query={quote(query)}"
+        context.state.mention("link", url)
+        done = f"Searching Maps for {query}."
+        if request.target != "phone" or request.device != "phone":
+            return Action("maps", lambda: context.start(url), done, done, content=query,
+                          verify=lambda: context.show({"active": "Google Maps"}))
+        if request.perform is None or request.cannot("open_link"):
+            return Said("The app can't open maps on your phone yet.", ok=False)
+
+        def report() -> Said:
+            if answer.get("status") in ("opened", "launched"):
+                return Said(done)
+            return Said("I couldn't open Maps on your phone.", ok=False)
+
+        order = {"action": "open_link", "name": "maps", "url": url}
+        return Action("maps", lambda: answer.update(request.perform(order) or {}), done, done,
+                      content=query, device="phone", report=report,
+                      verify=lambda: Status.DONE if answer else Status.UNCONFIRMED)
+
+    def asked_search(said: str) -> list[dict]:
+        words = said.strip()
+        if found := _ON_MAPS.fullmatch(words):
+            return [{"query": found["query"]}]
+        app = context.state.app()
+        if app and "maps" in app[0] and (found := _SEARCH.fullmatch(words)):
+            return [{"query": found["query"]}]
+        return []
 
     def guarded(work):
         def run(*args, **kwargs):
@@ -213,6 +255,9 @@ def capabilities(context) -> list[Capability]:
 
     text, number = {"type": "string"}, {"type": "integer"}
     return [
+        Capability("search_maps", "Search Google Maps for a kind of place, such as coffee.",
+                   search_maps, {"query": text}, ("query",), intercept=asked_search,
+                   devices=("laptop", "phone"), verbs=r"\b(search|find|look|show)\b"),
         Capability("maps_route", "Directions to a place, with optional stops on the way. Pass "
                    "the user's own words for each place.", guarded(maps_route),
                    {"destination": text, "stops": {

@@ -291,7 +291,7 @@ A box is ticked when it works on every device it applies to, checked on the real
 
 ### C3 Testing
 
-- [ ] 50+ context conversations, 3 to 8 turns, every A4 case, app switches, interruptions,
+- [ ] 50+ context conversations (54 written: 37 run, 17 held back; see eval-results.md), 3 to 8 turns, every A4 case, app switches, interruptions,
       corrections, expiry, device moves, traps where using context is wrong, voice-style mistakes;
       every turn checked. `voice/tests/conversations/context.jsonl` and `context_unseen.jsonl`
 - [ ] 30+ requests per major app (Spotify, YouTube, WhatsApp, Maps, Outlook, phone, laptop):

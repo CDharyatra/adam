@@ -1,0 +1,37 @@
+{"n":"wa-example","t":[["Open WhatsApp.",["open:whatsapp"]],["Send a message to Priya.",[],"what should i say to priya"],["I'll be 10 minutes late.",["whatsapp:priya sharma:i'll be 10 minutes late\\.?"],"tap send"]]}
+{"n":"wa-one-go","t":[["tell Arjun that the meeting moved to five",["whatsapp:arjun nair:the meeting moved to five\\.?"]],["do that again",["whatsapp:arjun nair:.*five\\.?"]],["same thing for Mum",["whatsapp:mum:.*five\\.?"]]]}
+{"n":"wa-which","t":[["message Rahul",[],"which"],["the second one",[],"what should i say to rahul sen"],["running late",["whatsapp:rahul sen:running late\\.?"]],["no, the other Rahul",["whatsapp:rahul das:running late\\.?"]]]}
+{"n":"wa-sound","t":[["message Deepika that I have reached",["whatsapp:dipika rao:i have reached\\.?"]],["open her chat",["whatsapp:dipika rao:"]],["call her",[],"call dipika rao\\?"],["no",[]]]}
+{"n":"wa-interrupt","t":[["message Priya",[],"what should i say"],["what's 12 times 12?",[],"144.*so, what should i tell priya"],["say see you at six",["whatsapp:priya sharma:see you at six\\.?"]]]}
+{"n":"wa-leave","t":[["message Priya",[],"what should i say"],["never mind",[],"okay|fine|leave"],["I'll be late",[]],["what did I ask you to do?",[]]]}
+{"n":"wa-stale","t":[["message Priya",[],"what should i say"],["happy birthday",[],"still want to message priya",{"ago":4}],["yes",[],"what should i say"],["happy birthday",["whatsapp:priya sharma:happy birthday\\.?"]]]}
+{"n":"wa-gone","t":[["message Priya that hello",["whatsapp:priya sharma:hello\\.?"]],["message her that bye",[],"who",{"ago":45}],["Arjun",[],""]]}
+{"n":"wa-new","t":[["message Priya",[],"what should i say"],["new conversation",[]],["I'm on the way",[]]]}
+{"n":"wa-correct","t":[["tell Priya that I'll be fifty minutes late",["whatsapp:priya sharma:i'll be fifty minutes late\\.?"]],["I said fifteen, not fifty",["whatsapp:priya sharma:i'll be fifteen minutes late\\.?"]],["same thing for Arjun",["whatsapp:arjun nair:i'll be fifteen minutes late\\.?"]]]}
+{"n":"call-switch","t":[["call Priya",[],"call priya sharma\\?"],["actually, message her instead",[],"what should i say"],["say I am running late",["whatsapp:priya sharma:i am running late\\.?"]]]}
+{"n":"call-yes","t":[["call Mum",[],"call mum\\?"],["yes",["call:mum"]],["yes",[]]]}
+{"n":"call-expired","t":[["call Arjun",[],"call arjun nair\\?"],["yes",[],"",{"ago":5}],["call him",[],"call arjun nair\\?"]]}
+{"n":"two-asks","t":[["tell Priya I'll be late, and call Mum after that",["whatsapp:priya sharma:i'll be late\\.?"],"call mum\\?"],["yes",["call:mum"]],["thanks",[]]]}
+{"n":"yt-follow","t":[["open YouTube",["open:youtube"]],["search lo-fi beats",["link:youtube:.*youtube.*lo-?fi.?beats.*"],"youtube"],["a bit louder",["media:volume_up.*"]],["pause",["media:pause"]],["carry on",["media:play"]],["undo that",["media:pause"]]]}
+{"n":"yt-words","t":[["open YouTube",["open:youtube"]],["I can't hear it",["media:volume_up.*"]],["too loud",["media:volume_down.*"]],["search for coffee",["link:youtube:.*youtube.*coffee.*"]]]}
+{"n":"search-maps","t":[["open Google Maps",["open:.*maps.*"]],["search for coffee",["link:maps:.*coffee.*"]],["play some music",["play:.*|media:play|link:.*(spotify|music).*"]]]}
+{"n":"spot-follow","t":[["play Blinding Lights on Spotify",["play:blinding lights"]],["next",["media:next"]],["previous",["media:previous"]],["pause it",["media:pause"]],["resume",["media:play"]]]}
+{"n":"spot-meant","t":[["search YouTube for Perfect by Ed Sheeran",["link:youtube:.*perfect.*"]],["no, I meant Spotify",["link:spotify:.*perfect.*"]],["play the song",["play:.*perfect.*"]]]}
+{"n":"not-wa","t":[["open WhatsApp",["open:whatsapp"]],["play some music",["play:.*|media:play|link:.*(spotify|music).*"]],["what's 7 plus 8?",[],"15"]]}
+{"n":"remarks","t":[["open YouTube",["open:youtube"]],["that's a nice video",[]],["I was on WhatsApp all morning",[]],["my brother called me yesterday",[]],["nothing is playing",[]]]}
+{"n":"remarks-2","t":[["I'll be 10 minutes late",[]],["I need to call the bank tomorrow",[]],["Priya is on her way",[]],["the alarm was too loud this morning",[]]]}
+{"n":"questions","t":[["can you set alarms?",[]],["did you send the message?",[],"haven't|have not|no|not"],["is Priya online?",[],"can't|cannot|don't|not"]]}
+{"n":"alarm-ask","t":[["set an alarm",[],"when|time"],["6:30",["clock:alarm:(6|18):30.*"]],["make it 7 instead",["clock:alarm:(7|19):0.*"],"old one"]]}
+{"n":"timer","t":[["set a timer for 5 minutes",["clock:timer.*300"]],["do that again",["clock:timer.*300"]],["make it 10 minutes",["clock:timer.*600"]]]}
+{"n":"timer-ask","t":[["set a timer",[],"long|when|time"],["what's 3 times 4?",[],"12"],["ten minutes",["clock:timer.*600"]]]}
+{"n":"later","t":[["set an alarm for 6 pm",["clock:alarm:18:0.*"]],["make it an hour later",["clock:alarm:19:0.*"]],["half an hour earlier",["clock:alarm:18:30.*"]]]}
+{"n":"devices","t":[["open notepad on my laptop",["laptop:.*notepad.*"]],["type something in it",[],"what should i type"],["leave it",[]],["open YouTube on my laptop",["laptop:.*youtube.*"]],["now open it on my phone",["open:youtube"]]]}
+{"n":"devices-2","t":[["open YouTube",["open:youtube"]],["open it on my laptop instead",["laptop:.*youtube.*"]],["search for cricket highlights",["laptop:.*youtube.*cricket.*"]]]}
+{"n":"laptop-first","t":[["open YouTube on my laptop",["laptop:.*youtube.*"]],["search for jazz",["link:youtube:.*jazz.*|laptop:.*jazz.*"]],["pause",["media:pause"]]]}
+{"n":"maps","t":[["directions to Phoenix Mall",["link:maps:.*phoenix.*mall.*"]],["how long will it take?",[]],["send that location to Priya",["whatsapp:priya sharma:.*phoenix.*"]]]}
+{"n":"video-send","t":[["search YouTube for lo-fi beats",["link:youtube:.*lo-?fi.*"]],["send this to Priya on WhatsApp",["whatsapp:priya sharma:.*youtube.*lo-?fi.*"]],["who made this?",[]]]}
+{"n":"groups","t":[["message Priya and Arjun that dinner is at eight",[],"which first"],["Priya",["whatsapp:priya sharma:dinner is at eight\\.?"]],["cancel that",[]]]}
+{"n":"hinglish","t":[["Priya ko message bhejo",[],"what should i say"],["bol do main late hoon",["whatsapp:priya sharma:main late hoon\\.?"]],["ab YouTube kholo",["open:youtube"]]]}
+{"n":"half","t":[["message",[],"who"],["Priya",[],"what should i say"],["um, so, tell them I'm, I'm on my way",["whatsapp:priya sharma:.*on my way\\.?"]]]}
+{"n":"unknown","t":[["message Kavya that hi",[],"can't find kavya"],["call her",[],"who|can't find"],["do a backflip",[]]]}
+{"n":"notes","t":[["remember that my car is on level 3",[],"sav|remember|noted"],["where did I park?",[],"level 3|three"],["forget that",[]],["where did I park?",[],""]]}

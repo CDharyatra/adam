@@ -20,15 +20,15 @@ _TAIL = (r"(?:,? please)?(?: (?:on|in) (?:my |the )?(?:laptop|computer|pc|phone)
          r"(?:laptop|computer|pc|phone))?(?:,? please)?[\s.!?]*")
 _PATTERNS = [(command, re.compile(_LEAD + pattern + _TAIL, re.IGNORECASE)) for command, pattern in (
     ("pause", rf"(?:pause{_THING}|stop (?:playing|the (?:video|music|song)))"),
-    ("play", rf"(?:(?:resume|unpause|continue){_THING}(?: playing)?|play(?: it| the (?:video|music))?)"),
+    ("play", rf"(?:(?:resume|unpause|continue){_THING}(?: playing)?|play(?: it| the (?:video|music)| (?:some )?(?:music|songs))?)"),
     ("next", rf"(?:(?:play |go to )?(?:the )?next(?: one| song| track| video)?|skip{_THING})"),
     ("previous", r"(?:(?:play |go to |go back to )?(?:the )?(?:previous|last)"
                  r"(?: one| song| track| video)?|previous)"),
     ("playing", r"(?:what(?:'s| is)(?: currently)? playing(?: right now| now)?|what song is "
                 r"(?:this|that|playing)|what am i listening to)"),
-    ("volume_up", r"(?:volume up|louder|turn (?:it|the volume|the sound) up|turn up the "
+    ("volume_up", r"(?:volume up|louder|i can(?:'t|not) hear (?:it|that|anything)|turn (?:it|the volume|the sound) up|turn up the "
                   r"(?:volume|sound)|increase the volume)"),
-    ("volume_down", r"(?:volume down|quieter|softer|turn (?:it|the volume|the sound) down|turn "
+    ("volume_down", r"(?:volume down|quieter|softer|(?:it(?:'s| is) )?too loud|turn (?:it|the volume|the sound) down|turn "
                     r"down the (?:volume|sound)|decrease the volume|lower the volume)"),
     ("mute", r"mute(?: it| the sound| the volume)?"),
     ("unmute", r"unmute(?: it| the sound| the volume)?"))]

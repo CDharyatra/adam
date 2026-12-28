@@ -71,6 +71,10 @@ class State:
     def alarm(self) -> dict | None:
         return self._load().get("alarm")
 
+    def link(self) -> str | None:
+        """The address of what was last opened, to send on."""
+        return self._load().get("link")
+
     def asked_name(self) -> str | None:
         """The spoken name those options were for."""
         return self._load().get("asked_name")

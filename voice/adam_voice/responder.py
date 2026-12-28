@@ -31,6 +31,21 @@ TOOLS = (
     "If any part of a request has no tool, call unsupported for that part. "
     "You cannot send messages or email yet."
 )
+_THEN = re.compile(r"(?P<first>.+?),? and (?:then )?(?P<second>(?:call|ring|message|text|tell|open|"
+                   r"play|pause|set)\b.+?),? (?:after that|afterwards)[\s.!?]*"
+                   r"|(?P<one>.+?),? and then (?P<two>(?:call|ring|message|text|tell|open|play|"
+                   r"pause|set)\b.+?)[\s.!?]*", re.IGNORECASE)
+
+
+def two(text: str, intercept) -> list:
+    """Two plain requests said as one, when each is understood on its own."""
+    if not (found := _THEN.fullmatch(text.strip())):
+        return []
+    first, second = (intercept(found[a] or found[b]) for a, b in (("first", "one"),
+                                                                  ("second", "two")))
+    return first + second if first and second else []
+
+
 CONFIRM_S = 120  # how long a yes counts
 MAX_STEPS = 5
 FAILED = "Sorry, my language model is not responding."
@@ -137,7 +152,7 @@ class Responder:
                 # no words to check these against: the record says what they mean
                 answer = lambda chunks, actions, generation: self._steps(
                     turn.calls, None, actions, generation, chunks)
-        if answer is None and intercept and (calls := intercept(text)):
+        if answer is None and intercept and (calls := two(text, intercept) or intercept(text)):
             answer = lambda chunks, actions, generation: self._steps(
                 calls, text, actions, generation, chunks)
         self._worker = threading.Thread(target=self._run, args=(text, self._generation, answer),
@@ -325,6 +340,8 @@ class Responder:
             self._state.mention("last", {"tool": call.name, "args": call.arguments or {}})
         if call.name == "open" and ok:
             self._state.using(str(call.arguments.get("name", "")).lower(), device)
+        elif call.name in ("search_maps", "maps_route", "add_stop") and ok:
+            self._state.using("maps", device)
         elif call.name == "search_youtube" and ok:
             self._state.using("youtube", device)
         elif call.name in ("play_music", "search_spotify"):

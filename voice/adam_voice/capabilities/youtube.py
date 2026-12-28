@@ -40,6 +40,7 @@ def capabilities(context) -> list[Capability]:
         device = device or request.device
         request.memory["subject"] = ("youtube", device)
         url = f"https://www.youtube.com/results?search_query={quote_plus(query)}"
+        context.state.mention("link", url)
         done = f"Here are the YouTube results for {query} on your {device}."
         if device == "laptop":
             return Action("youtube", lambda: context.start(url), done,
@@ -74,8 +75,8 @@ def capabilities(context) -> list[Capability]:
         for pattern in _SEARCH:
             if found := pattern.fullmatch(said.strip()):
                 return [{"query": found["query"]}]
-        subject = context.request.memory.get("subject")
-        if subject and subject[0] == "youtube" and (found := _FOLLOW.fullmatch(said.strip())):
+        subject, app = context.request.memory.get("subject"), context.state.app()
+        if subject and subject[0] == "youtube" and (not app or app[0] == "youtube") and (found := _FOLLOW.fullmatch(said.strip())):
             follows.append(True)
             return [{"query": found["query"]}]
         return []

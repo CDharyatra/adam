@@ -17,7 +17,8 @@ _TYPE = re.compile(
 
 
 _NOTHING_YET = re.compile(r"(?:(?:something|anything|some text|text)(?: (?:in|into) "
-                          r"(?:the |a )?notepad)?)", re.IGNORECASE)
+                          r"(?:the |a )?notepad|"
+                          r" (?:in|into) (?:it|there))?)", re.IGNORECASE)
 
 
 def capabilities(context) -> list[Capability]:

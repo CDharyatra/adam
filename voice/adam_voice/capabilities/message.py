@@ -23,9 +23,29 @@ _PATTERNS = [re.compile(_LEAD + body, re.IGNORECASE) for body in (
     + r"[.!?]*)",
     r"tell " + _P + r"(?:,? that |,? (?=i\b|i'm\b|i'll\b|i've\b|we\b))(?P<text>.+)")]
 _PRONOUN = {"her", "him", "them"}
+_SHARE = re.compile(
+    _LEAD + r"(?:send|share|forward) (?:this|that|it|(?:this|that|the) (?:location|place|link|video))"
+    r" (?:to|with) " + _P + _APP + r"[\s.!?]*", re.IGNORECASE)
+_BARE = re.compile(_LEAD + r"(?:(?:send|write)(?: a| an)?(?: whatsapp)? (?:message|text)|message)"
+                   + _APP + r"[\s.!?]*", re.IGNORECASE)
+
+
+def _said_by_them(words: str, said: str) -> bool:
+    """Is this mostly made of what the user said? The model must not write their messages."""
+    mine = set(re.findall(r"[a-z0-9]+", said.lower()))
+    theirs = re.findall(r"[a-z0-9]+", words.lower())
+    return sum(w in mine for w in theirs) >= 0.7 * len(theirs)
+
+
+def _only_their_words(arguments: dict, said: str) -> None:
+    for key in ("person", "text"):
+        if arguments.get(key) and arguments[key].lower() not in _PRONOUN \
+                and not _said_by_them(arguments[key], said):
+            arguments[key] = ""
 _OPEN = [re.compile(_LEAD + body + r"[.!?]*", re.IGNORECASE) for body in (
     r"open(?: up)?(?: (?:my|the))?(?: whatsapp)? chat (?:with|for) " + _P + _APP,
-    r"open " + _P + r"'s(?: whatsapp)? chat" + _APP)]
+    r"open " + _P + r"'s(?: whatsapp)? chat" + _APP,
+    r"open (?P<person>her|his|their)(?: whatsapp)? chat" + _APP)]
 
 
 def parse(said: str) -> dict | None:
@@ -40,6 +60,11 @@ def capabilities(context) -> list[Capability]:
     def message(person: str, text: str = "", just_open: bool = False) -> "Said | Action":
         request, state = context.request, context.state
         person, text = person.strip(), text.strip()
+        if not person:
+            state.open_task("message", "person", "Who should I message?", text=text)
+            return Said("Who should I message?", ok=False)
+        if person.lower() in ("his", "their"):
+            person = "them"
         if person.lower() in _PRONOUN:
             person = state.person()
             if not person:
@@ -50,6 +75,11 @@ def capabilities(context) -> list[Capability]:
             return Said("The app on your phone can't open chats yet. Update it.", ok=False)
         found = find(context, person)
         status = found.get("status")
+        both = re.split(r" and |, ", person)
+        if status == "missing" and len(both) > 1:
+            question = f"I can only open one chat at a time. Which first: {' or '.join(both)}?"
+            state.open_task("message", "which", question, options=both, text=text)
+            return Said(question, ok=False)
         if status == "ambiguous":
             options = found.get("options", [])[:3]
             state.mention("options", options)
@@ -109,18 +139,34 @@ def capabilities(context) -> list[Capability]:
                 return [{"person": opened["person"]}]
         return []
 
+    def share(person: str) -> "Said | Action":
+        link = context.state.link()
+        if not link:
+            return Said("I can only send a link to something I opened. What should I write?",
+                        ok=False)
+        return message(person, link)
+
+    def sharing(said: str) -> list[dict]:
+        found = _SHARE.fullmatch(said.strip())
+        return [{"person": found["person"]}] if found else []
+
     def asked(said: str) -> list[dict]:
+        if _BARE.fullmatch(said.strip()):
+            return [{"person": ""}]
         found = parse(said)
         return [found] if found else []
 
     return [Capability(
+        "share_link", "Send the link to what was last opened.", share,
+        {"person": {"type": "string"}}, ("person",), intercept=sharing,
+        devices=("laptop", "phone"), private=True, hidden=True), Capability(
         "open_chat", "Open a person's WhatsApp chat.",
         lambda person: message(person, just_open=True), {"person": {"type": "string"}},
         ("person",), intercept=opening, devices=("laptop", "phone"), private=True, hidden=True),
         Capability(
         "message", "Open a WhatsApp chat with a message filled in. The user taps send. Leave "
         "text out if they have not said what to write.", message,
-        {"person": {"type": "string"}, "text": {"type": "string"}}, ("person",), intercept=asked,
+        {"person": {"type": "string"}, "text": {"type": "string"}}, ("person",), check=_only_their_words, intercept=asked,
         devices=("laptop", "phone"), private=True,
         verbs=r"\b(send|message|text|whatsapp|tell|reply|let)\b",
         ask=lambda a: f"write a message to {a['person']}")]

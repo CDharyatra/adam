@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from dataclasses import dataclass, field
 
 from . import followups
+from .capabilities import timers
 from .tools import ToolCall, is_no, is_yes
 
 _NEW = re.compile(r"\W*(?:new conversation|forget that|forget it all|start over)\W*", re.IGNORECASE)
@@ -85,7 +87,13 @@ def read(said: str, state, intercept=lambda words: [], contacts=None) -> Turn:
         question = f"Still want to message {who}?"
         state.open_task(task["action"], "still", question, **filled)
         return Turn(reply=question, used="stale task")
+    if missing == "person":
+        state.close_task()
+        call = {"person": words.strip(" .!?"), "text": filled.get("text", "")}
+        return Turn(calls=[ToolCall("message", call)], used="answering: who")
     if missing == "when":
+        if not timers.when(words, datetime.now()):
+            return Turn()
         state.close_task()
         call = {"when": words, "label": filled.get("label", "")}
         return Turn(calls=[ToolCall("timer_answer", call)], used="answering: when")

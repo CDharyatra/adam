@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from ..tools import Action, Capability, Said, Status
 from .matching import matching
-from .sums import number
+from .sums import number as spoken
 
 _DURATION = re.compile(r"((set )?((a|an|the) )?(timer|alarm|reminder)|timer|alarm|reminder|([\w-]+\s+){0,3}(hours?|minutes?|seconds?)"
                        r"(\s+(timer|alarm|reminder))?)?", re.IGNORECASE)
@@ -35,12 +35,12 @@ def when(words: str, now: datetime) -> dict | None:
     if found := _DELAY.fullmatch(words):
         if found["half"]:
             return {"minutes": 30} if found["unit"] == "hour" else None
-        n = 1 if found["n"] in ("a", "an") else number(found["n"])
+        n = 1 if found["n"] in ("a", "an") else spoken(found["n"])
         return {f"{found['unit']}s": int(n)} if n else None
     if not (found := _CLOCK.fullmatch(words)):
         return None
-    hour = number(found["hour"])
-    minute = number(found["minute"]) if found["minute"] else 0
+    hour = spoken(found["hour"])
+    minute = spoken(found["minute"]) if found["minute"] else 0
     if hour is None or minute is None or not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
     hour, minute, half = int(hour), int(minute), (found["half"] or "").replace(".", "")
@@ -158,8 +158,8 @@ def capabilities(context) -> list[Capability]:
             step = timedelta(**by) * (1 if relative[2].lower() == "later" else -1)
             at = (datetime.strptime(old["due"], "%H:%M") + step).strftime("%H:%M")
             times = {"at": at}
-        elif old["kind"] == "delay" and number(when_.strip(" .!?")):
-            times = {"minutes": int(number(when_.strip(" .!?")))}
+        elif old["kind"] == "delay" and spoken(when_.strip(" .!?")):
+            times = {"minutes": int(spoken(when_.strip(" .!?")))}
         else:
             times = when(when_, now())
         if not times:

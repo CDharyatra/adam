@@ -26,6 +26,8 @@ _SAID = re.compile(r"(?:no,? )?i said (?P<right>[\w' ]+?),? not (?P<wrong>[\w' ]
 _CHANGE = re.compile(_NO + r"(?:make (?:it|that)|change (?:it|that) to) (?P<value>.+?)"
                      r"(?: instead)?" + _END, re.IGNORECASE)
 
+_SHIFT = re.compile(_NO + r"(?P<value>(?:half an|an?|[\w-]+) (?:hour|minute)s? (?:later|earlier))"
+                    + _END, re.IGNORECASE)
 _OPPOSITE = {"pause": "play", "play": "pause", "mute": "unmute", "unmute": "mute",
              "volume_up": "volume_down", "volume_down": "volume_up", "next": "previous",
              "previous": "next"}
@@ -68,6 +70,8 @@ def read(words: str, state, contacts=None):
     if _CHANGE.fullmatch(words) and last and last["tool"] in (
             "set_timer", "timer_answer", "change_timer"):
         return call("change_timer", {"when": _CHANGE.fullmatch(words)["value"]})
+    if (found := _SHIFT.fullmatch(words)) and last and state.alarm():
+        return call("change_timer", {"when": found["value"]})
     if (found := _SAID.fullmatch(words)) and last:
         wrong = re.compile(rf"\b{re.escape(found['wrong'])}\b", re.IGNORECASE)
         args = {k: wrong.sub(found["right"], v) if isinstance(v, str) else v

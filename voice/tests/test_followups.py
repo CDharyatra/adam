@@ -136,3 +136,20 @@ def test_with_nothing_before_it_says_so(tmp_path, words):
     talk = Talk(tmp_path)
     assert talk.say(words).startswith(("There's nothing", "I can't"))
     assert talk.orders == []
+
+
+def test_a_phone_timer_can_be_changed(tmp_path):
+    talk = Talk(tmp_path)
+    talk.say("set a timer")
+    talk.say("5 minutes")
+    reply = talk.say("make it 10 minutes")
+    assert "10 minute timer" in reply and talk.orders[-1]["seconds"] == 600
+
+
+@pytest.mark.parametrize("words,due", [("an hour later", "19:00"), ("half an hour earlier", "17:30")])
+def test_later_and_earlier_need_no_make_it(tmp_path, words, due):
+    talk = Talk(tmp_path)
+    talk.say("set an alarm", actions=set())
+    talk.say("6 pm", actions=set())
+    talk.say(words, actions=set())
+    assert [t for _, t in talk.timers()] == [due]
