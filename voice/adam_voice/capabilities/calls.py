@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ..tools import Action, Capability, Said, Status
+from .people import find
 
 _CALL = re.compile(
     r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:can|could|would) you )?(?:please )?"
@@ -27,7 +28,7 @@ def capabilities(context) -> list[Capability]:
             return Said("I can only make calls when you ask on your phone.", ok=False)
         if request.actions is not None and "call" not in request.actions:
             return Said("The app on your phone can't make calls yet. Update it.", ok=False)
-        found = request.perform({"action": "find_contact", "name": name}) or {}
+        found = find(context, name)
         status = found.get("status")
         if status == "ambiguous":
             return Said(f"Which one: {' or '.join(found.get('options', [])[:3])}?", ok=False)

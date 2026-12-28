@@ -35,7 +35,7 @@ _APPS = {("search_youtube", "spotify"): "search_spotify", ("play_music", "youtub
 NOTHING = "There's nothing to repeat or change yet."
 
 
-def read(words: str, state):
+def read(words: str, state, contacts=None):
     """(calls, reply) for a follow-up, or None if these words are not one."""
     last = state.last()
 
@@ -82,6 +82,8 @@ def read(words: str, state):
     if _OTHER.fullmatch(words) and last:
         others = [o for o in state.options() if o != state.person()]
         if len(others) == 1 and "person" in last["args"]:
+            if contacts and state.asked_name():
+                contacts.choose(state.asked_name(), others[0])
             return call(last["tool"], {**last["args"], "person": others[0]})
         return say(f"Which one: {' or '.join(others)}?" if others else "Which one do you mean?")
     if _CHANGE.fullmatch(words) or _SAID.fullmatch(words):

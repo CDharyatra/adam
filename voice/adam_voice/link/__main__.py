@@ -20,6 +20,7 @@ from pathlib import Path
 import segno
 
 from ..config import MissingModel, load_config
+from ..contacts import Contacts
 from ..setup import ROOT
 from .certs import certificate
 from .devices import Devices
@@ -89,6 +90,7 @@ def serve(host: str | None = None) -> int:
                       projects=config.sections.get("projects", {}), code=windows.vscode(),
                       unsupported=ConversationLog(DATA / "unsupported.jsonl").missed,
                       state=State(DATA / "context.bin"),
+                      contacts=Contacts(DATA / "contacts.bin"),
                       **services)
     toolbox = load(context, ActionLog(DATA / "actions.jsonl"))
     index = services["places"]
@@ -112,7 +114,8 @@ def serve(host: str | None = None) -> int:
             return VoiceSession(talk, listener, tts.synthesize, send, send_audio, floor, times.add)
     except MissingModel as e:
         print(f"Phones can type but not talk: {e}")
-    link = LinkServer(Devices(DATA / "devices.json"), brain, cert, key, host, PORT, voice)
+    link = LinkServer(Devices(DATA / "devices.json"), brain, cert, key, host, PORT, voice,
+                      context.contacts)
     link.start()
     found = json.dumps({"port": link.port, "cert": fingerprint}).encode()
     threading.Thread(target=answer_searches, args=(host, found), daemon=True).start()
@@ -148,6 +151,9 @@ def main(argv=None) -> int:
     if args.command == "revoke":
         if not args.name:
             parser.error("name the phone to remove")
+        gone = [i for i, name, _ in devices.all() if args.name in (i, name)]
+        for device in gone:
+            Contacts(DATA / "contacts.bin").drop(device)
         print("Removed." if devices.revoke(args.name) else "No phone by that name.")
         return 0
     host = wifi_address()

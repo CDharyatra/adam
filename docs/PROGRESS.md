@@ -16,8 +16,9 @@ Full wording of Parts A, B, C: [context-brief.md](context-brief.md). Design:
       question, "new conversation", 30-minute expiry, logs without names or message text.
       Added: repeat, undo, "same for …", "the other one", "I said X not Y", "I meant Spotify",
       "on my laptop instead", alarm asked for and "make it 7 instead" (tests only).
-      Next: contact sync to the laptop, names by sound and speech hints, open a chat with no
-      message, result lists, "on my laptop instead", times,
+      Also built, **not yet run on the real phone**: contact copy to the laptop, names by sound,
+      remembered choice, open a chat with no message, chat links from the laptop.
+      Next: speech hints (untested whether the speech model takes them), result lists, "on my laptop instead", times,
       groups, choices remembered, then the 50+ conversations
 - [ ] Hindi-English speech: compare local multilingual models on the owner's voice; show results
       before switching; no worse English, no noticeably slower replies
@@ -83,6 +84,10 @@ Not built, asked for in it: read web results ("search the thought of the day and
       message text never an instruction; message contents not kept; context used is logged
 
 ### Contacts (owner's conditions)
+
+Built and covered by tests; boxes are ticked after the check on the real phone. If the phone
+forgets the laptop while unreachable, the laptop keeps the copy until `revoke` or "forget my
+contacts".
 
 - [ ] Names and numbers only
 - [ ] Sent only over the paired encrypted link; stored encrypted on the laptop, outside git

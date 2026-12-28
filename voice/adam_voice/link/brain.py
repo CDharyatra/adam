@@ -59,7 +59,8 @@ class Brain:
                 self._llm, lambda words: (None, 0), _Collect(), toolbox=self._toolbox,
                 record=lambda turn: self._note(device, turn), shared=self._shared,
                 words=lambda messages: self.words(messages) if self.words else iter(()),
-                prepare=lambda words: self._ready(device, words), state=self._context.state)
+                prepare=lambda words: self._ready(device, words), state=self._context.state,
+                contacts=self._context.contacts)
         return talk
 
     def _ready(self, device: str, text: str) -> None:

@@ -48,7 +48,7 @@ def _pick(words: str, options: list[str]) -> str | None:
     return None
 
 
-def read(said: str, state, intercept=lambda words: []) -> Turn:
+def read(said: str, state, intercept=lambda words: [], contacts=None) -> Turn:
     """What the record makes of these words. An empty Turn means: nothing, carry on."""
     words = said.strip().replace("\u2019", "'")
     if _NEW.fullmatch(words):
@@ -58,7 +58,7 @@ def read(said: str, state, intercept=lambda words: []) -> Turn:
         state.close_task()
         return Turn(calls=[ToolCall("call_contact", {"name": state.person()})], used="person")
     task = state.task()
-    if not task and (found := followups.read(words, state)):
+    if not task and (found := followups.read(words, state, contacts)):
         return Turn(calls=found[0], reply=found[1], used="follow-up")
     if not task:
         return Turn(reply="Okay.", used="nothing to cancel") if _DROP.fullmatch(words) else Turn()
@@ -99,6 +99,8 @@ def read(said: str, state, intercept=lambda words: []) -> Turn:
         chosen = _pick(words, filled["options"])
         if not chosen:
             return Turn(reply=task["question"], used="answering: which")
+        if contacts and filled.get("person"):
+            contacts.choose(filled["person"], chosen)
         state.close_task()
         call = {"person": chosen, "text": filled.get("text", "")}
         return Turn(calls=[ToolCall("message", call)], used="answering: which")

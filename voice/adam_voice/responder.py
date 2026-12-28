@@ -60,13 +60,14 @@ COMMAND = re.compile(
 class Responder:
     def __init__(self, llm_stream, synthesize, player, on_chunk: Callable[[str], None] = None,
                  keep_turns: int = 8, toolbox=None, record: Callable[[dict], None] = None,
-                 shared=None, prepare: Callable[[str], None] = None, words=None, state=None):
+                 shared=None, prepare: Callable[[str], None] = None, words=None, state=None, contacts=None):
         self._llm, self._tts, self._player = llm_stream, synthesize, player
         self._on_chunk = on_chunk or (lambda text: None)
         self._keep, self._toolbox = keep_turns, toolbox
         self._record = record
         self._words = words  # the model with no tools, for a question it tried to act on
         self._state = state  # the structured record, to read each sentence against
+        self._contacts = contacts
         self._turn = dialog.Turn()
         self._shared = shared  # the conversation as the other device left it
         self._prepare = prepare or (lambda text: None)  # says who is asking, before anything runs
@@ -126,7 +127,8 @@ class Responder:
         self._pending = None
         intercept = getattr(self._toolbox, "intercept", None)
         if answer is None and self._state:
-            self._turn = turn = dialog.read(text, self._state, intercept or (lambda words: []))
+            self._turn = turn = dialog.read(text, self._state, intercept or (lambda words: []),
+                                             self._contacts)
             if turn.forget:
                 self.history = []
             if turn.reply:

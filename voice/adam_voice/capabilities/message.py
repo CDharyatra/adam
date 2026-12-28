@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from ..tools import Action, Capability, Said, Status
+from .people import chat_link, find
 
 _LEAD = (r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:actually|and|now|then|also),? )?"
          r"(?:(?:can|could|would) you )?(?:please )?")
@@ -22,6 +23,9 @@ _PATTERNS = [re.compile(_LEAD + body, re.IGNORECASE) for body in (
     + r"[.!?]*)",
     r"tell " + _P + r"(?:,? that |,? (?=i\b|i'm\b|i'll\b|i've\b|we\b))(?P<text>.+)")]
 _PRONOUN = {"her", "him", "them"}
+_OPEN = [re.compile(_LEAD + body + r"[.!?]*", re.IGNORECASE) for body in (
+    r"open(?: up)?(?: (?:my|the))?(?: whatsapp)? chat (?:with|for) " + _P + _APP,
+    r"open " + _P + r"'s(?: whatsapp)? chat" + _APP)]
 
 
 def parse(said: str) -> dict | None:
@@ -33,23 +37,23 @@ def parse(said: str) -> dict | None:
 
 
 def capabilities(context) -> list[Capability]:
-    def message(person: str, text: str = "") -> "Said | Action":
+    def message(person: str, text: str = "", just_open: bool = False) -> "Said | Action":
         request, state = context.request, context.state
         person, text = person.strip(), text.strip()
         if person.lower() in _PRONOUN:
             person = state.person()
             if not person:
                 return Said("Who do you mean?", ok=False)
-        if request.device != "phone" or request.target != "phone" or request.perform is None:
-            return Said("I can't open WhatsApp chats from your laptop yet. "
-                        "Ask me on your phone.", ok=False)
-        if request.actions is not None and "whatsapp" not in request.actions:
+        on_phone = request.device == "phone" and request.target == "phone" \
+            and request.perform is not None
+        if on_phone and request.actions is not None and "whatsapp" not in request.actions:
             return Said("The app on your phone can't open chats yet. Update it.", ok=False)
-        found = request.perform({"action": "find_contact", "name": person}) or {}
+        found = find(context, person)
         status = found.get("status")
         if status == "ambiguous":
             options = found.get("options", [])[:3]
             state.mention("options", options)
+            state.mention("asked_name", person)
             question = f"Which one: {' or '.join(options)}?"
             state.open_task("message", "which", question, person=person, options=options,
                             text=text)
@@ -57,19 +61,31 @@ def capabilities(context) -> list[Capability]:
         if status != "found":
             state.close_task()
             return Said({"missing": f"I can't find {person} in your contacts.",
-                         "denied": "Allow Adam to see your contacts, then ask again."}
+                         "denied": "Allow Adam to see your contacts, then ask again.",
+                         "none": "I don't have your contacts on this laptop yet. Open Adam "
+                                 "on your phone once, or ask me there."}
                         .get(status, "Your phone didn't answer."), ok=False)
         label = found["label"]
         state.mention("person", label)
-        if not text:
+        if not text and not just_open:
             question = f"What should I say to {label}?"
             state.open_task("message", "text", question, person=label)
             return Said(question, ok=False)
         state.close_task()
+        if not on_phone:
+            number = context.contacts.number(label)
+            if not number:
+                return Said(f"I don't have a usable number for {label} on this laptop.", ok=False)
+            url = chat_link(number, text)
+            said = (f"I opened the link to {label}'s WhatsApp chat in your browser. "
+                    "Continue from there, and send it if it looks right.")
+            return Action("a chat", lambda: context.start(url), said, said)
         answer, perform = {}, request.perform
 
         def report() -> Said:
             status = answer.get("status")
+            if status in ("opened", "launched") and just_open:
+                return Said(f"I opened {label}'s chat on WhatsApp.")
             if status == "opened":
                 return Said(f"It's ready in {label}'s chat on WhatsApp. Just tap send.")
             if status == "launched":
@@ -86,11 +102,22 @@ def capabilities(context) -> list[Capability]:
                       report=report, device="phone",
                       verify=lambda: Status.DONE if answer else Status.UNCONFIRMED)
 
+    def opening(said: str) -> list[dict]:
+        words = said.strip().replace("\u2019", "'")
+        for pattern in _OPEN:
+            if opened := pattern.fullmatch(words):
+                return [{"person": opened["person"]}]
+        return []
+
     def asked(said: str) -> list[dict]:
         found = parse(said)
         return [found] if found else []
 
     return [Capability(
+        "open_chat", "Open a person's WhatsApp chat.",
+        lambda person: message(person, just_open=True), {"person": {"type": "string"}},
+        ("person",), intercept=opening, devices=("laptop", "phone"), private=True, hidden=True),
+        Capability(
         "message", "Open a WhatsApp chat with a message filled in. The user taps send. Leave "
         "text out if they have not said what to write.", message,
         {"person": {"type": "string"}, "text": {"type": "string"}}, ("person",), intercept=asked,

@@ -41,7 +41,7 @@ def test_open_on_the_phone_and_open_it_again(tmp_path):
     assert say("open it again") == "I opened whatsapp on your phone." and seen == []
 
 
-@pytest.mark.parametrize("words", ["open youtube and play some jazz", "open my chat with rahul",
+@pytest.mark.parametrize("words", ["open youtube and play some jazz",
                                    "open notepad and calculator", "open my adam project",
                                    "how do I open a jar"])
 def test_anything_more_is_left_to_the_model(tmp_path, words):

@@ -71,6 +71,10 @@ class State:
     def alarm(self) -> dict | None:
         return self._load().get("alarm")
 
+    def asked_name(self) -> str | None:
+        """The spoken name those options were for."""
+        return self._load().get("asked_name")
+
     def options(self) -> list[str]:
         """The names last offered to choose between."""
         return self._load().get("options", [])

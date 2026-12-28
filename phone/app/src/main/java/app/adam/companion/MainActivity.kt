@@ -1,6 +1,10 @@
 package app.adam.companion
 
 import android.Manifest
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.ContactsContract
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -79,7 +83,30 @@ class MainActivity : ComponentActivity() {
         }
 
     private val askContacts =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            watchContacts()
+            link.shareContacts()
+        }
+
+    private val changed = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(self: Boolean) {  // edits come in bursts
+            handler.removeCallbacks(share)
+            handler.postDelayed(share, 2000)
+        }
+    }
+    private val handler = Handler(Looper.getMainLooper())
+    private val share = Runnable { link.shareContacts() }
+    private var watching = false
+
+    private fun mayReadContacts() = checkSelfPermission(Manifest.permission.READ_CONTACTS) ==
+        PackageManager.PERMISSION_GRANTED
+
+    private fun watchContacts() {
+        if (watching || !mayReadContacts()) return
+        contentResolver.registerContentObserver(
+            ContactsContract.Contacts.CONTENT_URI, true, changed)
+        watching = true
+    }
 
     /** Look someone up, or call them. Permission is asked for the first time it is needed. */
     private fun contacts(order: Protocol.Incoming.Do, report: (Outcome) -> Unit) {
@@ -142,6 +169,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         announcer = Announcer(this)
+        link.contacts = { if (mayReadContacts()) Contacts.export(applicationContext) else emptyList() }
+        watchContacts()
         voice = Voice(applicationContext, link)
         link.voice = voice
         link.onLost = { tell(it) }
@@ -170,6 +199,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        contentResolver.unregisterContentObserver(changed)
         voice.end()
         announcer.close()
         super.onDestroy()

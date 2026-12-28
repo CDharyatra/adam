@@ -38,9 +38,10 @@ class Refuse(Exception):
 
 class LinkServer:
     def __init__(self, devices: Devices, brain, cert: Path, key: Path, host: str, port: int,
-                 voice=None):
+                 voice=None, contacts=None):
         """voice(talk, send, send_audio) makes a spoken session, if speech is set up."""
         self._devices, self._brain, self._voice = devices, brain, voice
+        self._contacts = contacts
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(cert, key)
@@ -154,7 +155,15 @@ class LinkServer:
             message = json.loads(raw)
             if not self._devices.key_of(device):
                 raise Refuse("unpaired", "This phone was removed on the laptop.")
-            if message["type"] == "result":
+            if message["type"] == "contacts":
+                if self._contacts:
+                    self._contacts.update(device, message["people"])
+            elif message["type"] == "unpair":
+                self._devices.revoke(device)
+                if self._contacts:
+                    self._contacts.drop(device)
+                return
+            elif message["type"] == "result":
                 if answered := waiting.pop(message["id"], None):
                     answered.put(message)
             elif message["type"] == "say":

@@ -73,7 +73,24 @@ class LinkClient(private val paired: Paired,
 
     fun pair(code: PairingCode) { pairing = code; connect() }
 
-    fun forget() { paired.forget(); pairing = null; lines = emptyList(); connect() }
+    fun forget() {
+        // tell the laptop first, so it deletes this phone and its copy of the contacts
+        if (status is Status.Connected) {
+            socket?.send(Protocol.unpair())
+            socket?.close(1000, null)  // unlike cancel, this sends what is waiting
+            socket = null
+        }
+        paired.forget(); pairing = null; lines = emptyList(); connect()
+    }
+
+    /** The names and numbers to copy, or an empty list once access is refused. */
+    var contacts: () -> List<Contacts.Person> = { emptyList() }
+
+    fun shareContacts() {
+        val ws = socket ?: return
+        if (status !is Status.Connected) return
+        thread { ws.send(Protocol.contacts(contacts())) }
+    }
 
     fun say(text: String) {
         if (status !is Status.Connected || text.isBlank()) return
@@ -151,6 +168,7 @@ class LinkClient(private val paired: Paired,
                 pairing = null
                 paired.save(Laptop(host, port, cert, message.device, message.laptop))
                 update(Status.Connected(message.laptop))
+                shareContacts()
             }
             is Protocol.Incoming.Reply -> {
                 thinking = false

@@ -31,6 +31,14 @@ object Protocol {
         .put("status", outcome.status).put("label", outcome.label)
         .put("options", JSONArray(outcome.options)).toString()
 
+    /** The whole list each time, so that edits and deletions follow. */
+    fun contacts(people: List<Contacts.Person>): String = message("contacts")
+        .put("people", JSONArray(people.map {
+            JSONObject().put("name", it.name).put("number", it.number)
+        })).toString()
+
+    fun unpair(): String = message("unpair").toString()
+
     fun stop(): String = message("stop").toString()
 
     fun voiceStart(): String = message("voice_start").toString()

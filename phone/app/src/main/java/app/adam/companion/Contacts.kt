@@ -38,6 +38,24 @@ object Contacts {
         }
     }.orEmpty()
 
+    /** Names and numbers only, for the laptop's copy. A number that cannot be completed with a
+     *  country code is sent as it is, and never used for a link. */
+    fun export(context: Context): List<Person> {
+        val country = country(context)
+        return all(context).sortedByDescending { it.main }.distinctBy { it.name.lowercase() }
+            .map { it.copy(number = international(it.number, country) ?: it.number) }
+    }
+
+    private fun country(context: Context): String {
+        val phone = context.getSystemService(TelephonyManager::class.java)
+        return (phone?.simCountryIso?.ifEmpty { null } ?: phone?.networkCountryIso
+            ?.ifEmpty { null } ?: Locale.getDefault().country).uppercase(Locale.ROOT)
+    }
+
+    private fun international(number: String, country: String): String? =
+        if (number.trim().startsWith("+")) number.filter { it == '+' || it.isDigit() }
+        else PhoneNumberUtils.formatNumberToE164(number, country)
+
     fun find(context: Context, spoken: String): Outcome {
         val found = match(spoken, all(context))
         return when (found.size) {
@@ -59,12 +77,7 @@ object Contacts {
     /** The link for one person, or null if their number cannot be completed. */
     fun chat(context: Context, name: String, text: String): String? {
         val number = match(name, all(context)).singleOrNull()?.number ?: return null
-        if (number.trim().startsWith("+")) return chatLink(number.trim(), text)
-        val phone = context.getSystemService(TelephonyManager::class.java)
-        val country = phone?.simCountryIso?.ifEmpty { null } ?: phone?.networkCountryIso
-            ?.ifEmpty { null } ?: Locale.getDefault().country
-        val full = PhoneNumberUtils.formatNumberToE164(number, country.uppercase(Locale.ROOT))
-        return full?.let { chatLink(it, text) }
+        return international(number, country(context))?.let { chatLink(it, text) }
     }
 
     fun call(context: Context, name: String): Outcome {
