@@ -115,6 +115,15 @@ def requested(said: str, verbs: str) -> bool:
     return bool(_EXPLICIT.search(said)) or not _STATEMENT.match(said)
 
 
+_REMARK = re.compile(r"^\W*(?:(?:okay|ok|so),? )?(?:no|nothing|that|there|the)\b", re.IGNORECASE)
+
+
+def remark(said: str) -> bool:
+    """Something said about things, not a request: "nothing is playing on my phone"."""
+    said = said.replace("\u2019", "'")
+    return not _EXPLICIT.search(said) and bool(_STATEMENT.match(said) or _REMARK.match(said))
+
+
 class Toolbox:
     def __init__(self, capabilities: list[Capability], log=None):
         self._tools = {c.name: c for c in capabilities}

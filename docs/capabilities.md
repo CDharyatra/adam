@@ -26,8 +26,8 @@ no automating its screens. Publishing blocker until Spotify clears it in writing
 | Shuffle | TEST | none | none | |
 | Repeat | TEST | none | none | |
 | What's playing | TEST | built | none | Phone needs notification access |
-| Play a song, artist or album | TEST | n/a | none | Android play-from-search |
-| Search for a song, you press play | TEST | none | n/a | |
+| Play a song, artist or album | TEST | n/a | built | Android play-from-search, 2026-12-28; needs the new app |
+| Search for a song, you press play | TEST | built | n/a | Phone can search too |
 | Create a playlist | HAND | none | none | |
 | Add to a playlist | HAND | none | none | |
 | Queue | HAND | none | none | |

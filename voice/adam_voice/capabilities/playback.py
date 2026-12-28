@@ -6,6 +6,7 @@ import re
 import time
 
 from ..tools import Action, Capability, Said, Status
+from ..words import bare
 from .sums import number
 
 # volume on the laptop: virtual key, how many presses
@@ -39,7 +40,7 @@ _SEEK = re.compile(
 
 
 def parse(said: str) -> dict | None:
-    said = said.strip()
+    said = bare(said)
     if found := _SEEK.fullmatch(said):
         amount = 1 if found[2].lower() in ("a", "an") else number(found[2])
         if amount is None:
@@ -187,4 +188,6 @@ def capabilities(context) -> list[Capability]:
         "seek (seconds, negative goes back), playing (what is on now).", media,
         {"action": {"type": "string", "enum": list(COMMANDS)},
          "seconds": {"type": "integer", "signed": True}}, ("action",), intercept=asked,
-        devices=("laptop", "phone"))]
+        devices=("laptop", "phone"),
+        verbs=r"\b(play|pause|resume|stop|skip|next|previous|back|forward|volume|louder|quieter|"
+              r"mute|unmute|sound|turn|what|which)\b")]

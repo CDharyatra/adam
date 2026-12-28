@@ -34,7 +34,8 @@ design decision; carry on with whatever is not blocked. Commit each part.
 ## Voice tests (real phone, one at a time, check logs after each)
 
 - [x] 1. A sum, answer heard
-- [ ] 2. Open YouTube, then "search for lo-fi beats", without tapping
+- [ ] 2. Open YouTube, then "search for lo-fi beats", without tapping. Run 2026-12-28: follow-ups
+      without tapping worked; owner to confirm the results appeared
 - [ ] 3. Interrupt a long answer halfway
 - [ ] 4. Pause a second mid-sentence
 - [ ] 5. Call a named contact, answer "no"
@@ -43,7 +44,8 @@ design decision; carry on with whatever is not blocked. Commit each part.
 - [ ] 8. Laptop, follow-up on phone, then laptop again
 
 Open: 1.5 s target not met every time; Indian English not measured; garbled speech should get a
-question, not "I can't do that yet".
+question, not "I can't do that yet". 2026-12-28 session: replies took 1.2-3.8 s.
+Not built, asked for in it: read web results ("search the thought of the day and type it").
 
 ## Part A: context
 

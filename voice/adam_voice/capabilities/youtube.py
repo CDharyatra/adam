@@ -6,6 +6,7 @@ import re
 from urllib.parse import quote_plus
 
 from ..tools import Action, Capability, Said, Status
+from ..words import bare
 
 _DEVICE = r"(?: (?:on|in) (?:(?:my|the) )?(?:laptop|computer|pc|phone))?"
 _LEAD = (r"(?:(?:hey|ok|okay) adam[,!]? )?(?P<next>(?:now|then|and) )?"
@@ -18,6 +19,11 @@ _SEARCH = [re.compile(_LEAD + body + _END, re.IGNORECASE) for body in (
     r"(?:search|find|look up)(?: for)? (?P<query>.+?) (?:on|in) youtube")]
 # only means YouTube if that is what was just opened
 _FOLLOW = re.compile(_LEAD + r"search(?: for)? (?P<query>.+?)" + _END, re.IGNORECASE)
+
+
+_PICK = re.compile(r"(?:(?:can|could|would) you )?(?:please )?(?:play|open|click) (?:on )?(?:the )?"
+                   r"(?:first|second|third|fourth|top|last) (?:video|result|one)[\s.!?]*",
+                   re.IGNORECASE)
 
 
 def capabilities(context) -> list[Capability]:
@@ -76,12 +82,21 @@ def capabilities(context) -> list[Capability]:
 
     def wanted(arguments: dict, said: str) -> str | None:
         """The model must not turn something it cannot do into a search."""
-        if re.search(r"\b(search|find|look|show)\b", said, re.IGNORECASE):
+        if (re.search(r"\b(search|find|look|show)\b", said, re.IGNORECASE)
+                and "spotify" not in said.lower()):
             return None
         context.unsupported(said)
         return "I can't do that yet."
 
+    def pick_video() -> Said:
+        return Said("I can't pick a video from the results yet. Tap the one you want.", ok=False)
+
+    def asked_pick(said: str) -> list[dict]:
+        return [{}] if _PICK.fullmatch(bare(said)) else []
+
     return [Capability(
+        "pick_video", "", pick_video, intercept=asked_pick, hidden=True,
+        devices=("laptop", "phone")), Capability(
         "search_youtube", "Search YouTube and show the results. It does not play a video.",
         search_youtube, {"query": {"type": "string"}}, ("query",), check=wanted,
         intercept=asked,

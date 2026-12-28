@@ -64,19 +64,27 @@ def read(said: str, state, intercept=lambda words: []) -> Turn:
     if _CANCEL.fullmatch(words):
         state.close_task()
         return Turn(reply="Okay, I left it.", used="cancelled the task")
-    again = f"So, what should I tell {who}?" if missing == "text" else f"So, {task['question']}"
+    message = task["action"] == "message"
+    again = (f"So, what should I tell {who}?" if message and missing == "text"
+             else f"So, {task['question'][0].lower()}{task['question'][1:]}")
     if missing == "still":
         state.close_task()
         if is_yes(words):
             return Turn(calls=[ToolCall("message", {"person": who})], used="stale task")
         return Turn(reply="Okay, I left it.", used="stale task") if is_no(words) else Turn()
-    general = _QUESTION.match(words) and not _PEOPLE.search(words)
+    general = message and _QUESTION.match(words) and not _PEOPLE.search(words)
     if _ASIDE.match(words) or (general and missing == "text") or intercept(words):
         return Turn(then="" if task["stale"] else again, used="aside, task kept")
+    if task["stale"] and not message:
+        state.close_task()
+        return Turn()
     if task["stale"]:
         question = f"Still want to message {who}?"
         state.open_task(task["action"], "still", question, **filled)
         return Turn(reply=question, used="stale task")
+    if missing == "text" and not message:
+        return Turn(calls=[ToolCall(task["action"], {"text": _SAY.sub("", words)})],
+                    used="answering: text")
     if missing == "text":
         return Turn(calls=[ToolCall("message", {"person": who, "text": _SAY.sub("", words)})],
                     used="answering: text")

@@ -12,7 +12,7 @@ from datetime import datetime
 
 from . import dialog
 from .splitter import ClauseSplitter
-from .tools import Confirm, ToolCall, is_no, is_yes
+from .tools import Confirm, ToolCall, is_no, is_yes, remark
 
 SYSTEM = (
     "You are Adam, a voice assistant running on the user's own laptop. Reply in one to three "
@@ -167,7 +167,9 @@ class Responder:
                 for chunk in text:
                     chunks.put(chunk)
             doubtful = getattr(self._toolbox, "doubtful", None)
-            if (self._words and doubtful and _QUESTION.match(said)
+            # a question, or a remark, that gives no grounds for what the model wants to do
+            talk = _QUESTION.match(said) or remark(said)
+            if (self._words and doubtful and talk
                     and any(doubtful(call, said) for call in calls)):
                 calls, _ = self._model(messages, generation, chunks, self._words)
                 calls = []
@@ -268,7 +270,8 @@ class Responder:
         if errors:
             print(f"\n  language model error: {errors[0]}")
             self._say(FAILED, generation)
-        if self._turn.then and generation == self._generation:
+        still = self._state and self._state.task()  # it may just have been finished
+        if self._turn.then and still and generation == self._generation:
             self._say(self._turn.then, generation)
         while not self._player.idle and generation == self._generation:
             time.sleep(0.02)
@@ -320,6 +323,8 @@ class Responder:
             self._state.using(str(call.arguments.get("name", "")).lower(), device)
         elif call.name == "search_youtube" and ok:
             self._state.using("youtube", device)
+        elif call.name in ("play_music", "search_spotify"):
+            self._state.using("spotify", device)
         elif call.name == "message":
             self._state.using("whatsapp", "phone")
 

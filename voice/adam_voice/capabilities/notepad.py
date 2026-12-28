@@ -6,21 +6,31 @@ import re
 from pathlib import Path
 
 from ..tools import Action, Capability, Said
+from ..words import bare
 
 _DEVICE = r"(?: (?:on|in) (?:(?:my|the) )?(?:laptop|computer|pc|phone))?"
 _TYPE = re.compile(
     r"(?:(?:hey|ok|okay) adam[,!]? )?(?:(?:now|then|and) )?(?:(?:can|could|would) you )?"
     r"(?:please )?(?:(?:open (?:up )?notepad" + _DEVICE + r",? (?:and )?(?:then )?(?:type|write))|"
-    r"type|write down)(?: that)? (.+?)(?: (?:in|into) notepad)?" + _DEVICE + r"[\s.!?]*",
+    r"type|write down)(?: that)? (.+?)(?: (?:in|into) (?:the |a )?notepad)?" + _DEVICE + r"[\s.!?]*",
     re.IGNORECASE)
+
+
+_NOTHING_YET = re.compile(r"(?:(?:something|anything|some text|text)(?: (?:in|into) "
+                          r"(?:the |a )?notepad)?)", re.IGNORECASE)
 
 
 def capabilities(context) -> list[Capability]:
     def type_in_notepad(text: str) -> "Said | Action":
         request = context.request
-        if request.target == "phone":
+        open_there = context.state.app() == ("notepad", "laptop") and not request.named
+        if request.target == "phone" and not open_there:
             return Said("I can't type into apps on your phone. Say it again with \"on my "
                         "laptop\" and I'll type it into Notepad there.", ok=False)
+        if _NOTHING_YET.fullmatch(text.strip(" .?!")):
+            context.state.open_task("type_in_notepad", "text", "What should I type?")
+            return Said("What should I type?", ok=False)
+        context.state.close_task()
         folder = Path(context.store.path).parent / "typed"
         folder.mkdir(parents=True, exist_ok=True)
         stem = f"Adam {context.now():%H%M%S}"
@@ -38,7 +48,7 @@ def capabilities(context) -> list[Capability]:
                       content=text)
 
     def asked(said: str) -> list[dict]:
-        found = _TYPE.fullmatch(said.strip())
+        found = _TYPE.fullmatch(bare(said))
         return [{"text": found[1]}] if found else []
 
     return [Capability(

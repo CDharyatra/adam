@@ -14,7 +14,7 @@ object Protocol {
         .put("app", appVersion)
         .put("protocol", JSONArray().put(LOWEST).put(HIGHEST))
         .put("android", androidSdk)
-        .put("actions", JSONArray().put("open_app").put("open_link").put("media").put("call").put("clock").put("find_contact").put("whatsapp"))  // only what is listed may be asked for
+        .put("actions", JSONArray().put("open_app").put("open_link").put("media").put("call").put("clock").put("find_contact").put("whatsapp").put("play_search"))  // only what is listed may be asked for
         .toString()
 
     fun pair(code: String, name: String, publicKey: String, signature: String): String =

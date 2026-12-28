@@ -64,6 +64,9 @@ class State:
     def mention(self, kind: str, value) -> None:
         self._set(kind, value)
 
+    def load_song(self) -> str | None:
+        return self._load().get("song")
+
     def person(self) -> str | None:
         return self._load().get("person")
 

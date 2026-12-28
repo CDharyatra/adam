@@ -107,6 +107,8 @@ class MainActivity : ComponentActivity() {
             return askMicrophone.launch(arrayOf(
                 Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
         notice = ""
+        // ask before it is needed, not after something has failed
+        if (!Settings.canDrawOverlays(this)) needOverlay = true
         if (!voice.start()) tell("I couldn't open the microphone.")
     }
 
@@ -127,7 +129,10 @@ class MainActivity : ComponentActivity() {
         link = LinkClient(Paired(applicationContext)) { order, report ->
             if (order.action == "media") playback.run(order.command, report)
             else if (order.action in setOf("find_contact", "call", "whatsapp")) contacts(order, report)
-            else if (order.action == "clock") {
+            else if (order.action == "play_search") {
+                if (!opener.canOpen()) { needOverlay = true; report(Outcome("background")) }
+                else playback.search(this, order.text, report)
+            } else if (order.action == "clock") {
                 if (!opener.canOpen()) { needOverlay = true; report(Outcome("background")) }
                 else report(Clock.run(this, order))
             } else {

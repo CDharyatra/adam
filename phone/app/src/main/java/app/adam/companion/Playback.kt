@@ -1,10 +1,14 @@
 package app.adam.companion
 
+import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.KeyEvent
 
 /**
@@ -38,12 +42,38 @@ class Playback(context: Context) {
                       else KeyEvent.KEYCODE_MEDIA_PREVIOUS)
                 report(Outcome("sent"))
             }
-            "playing" -> report(Outcome(if (audio.isMusicActive) "playing_unknown" else "unsupported"))
+            "playing" -> report(Outcome(if (audio.isMusicActive) "playing_unknown" else "nothing"))
             "volume_up", "volume_down" -> report(volume(command))
             "mute", "unmute" -> report(mute(command == "mute"))
             else -> report(Outcome(if (audio.isMusicActive || command != "seek") "unsupported"
                                    else "nothing"))
         }
+    }
+
+    /** Android's standard "play this" request, sent to Spotify. No permission or API. */
+    fun search(context: Context, query: String, report: (Outcome) -> Unit) {
+        release()
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setPackage("com.spotify.music")
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .putExtra(SearchManager.QUERY, query)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            return report(Outcome("missing"))
+        } catch (e: RuntimeException) {
+            return report(Outcome("failed"))
+        }
+        val deadline = SystemClock.elapsedRealtime() + 5000
+        fun look() {
+            when {
+                audio.isMusicActive -> report(Outcome("done"))
+                SystemClock.elapsedRealtime() > deadline -> report(Outcome("sent"))
+                else -> main.postDelayed({ look() }, 250)
+            }
+        }
+        main.postDelayed({ look() }, 1000)
     }
 
     private fun press(code: Int) {

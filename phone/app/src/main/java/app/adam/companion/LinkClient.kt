@@ -198,7 +198,7 @@ class LinkClient(private val paired: Paired,
                     ws.send(Protocol.result(message.id, outcome)); Unit
                 }
                 if (message.action in setOf("open_app", "open_link", "media", "find_contact", "call", "clock",
-                        "whatsapp")) act(message, answer)
+                        "whatsapp", "play_search")) act(message, answer)
                 else answer(Outcome("failed"))  // never anything outside the list
             }
             null -> Unit
